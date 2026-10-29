@@ -1110,14 +1110,13 @@ async function downloadAndCleanup() {
 
   async function removeBatch(bucket, entries) {
     if (!client || entries.length === 0) return;
-    const { data, error } = await client.storage.from(bucket).remove(entries.map(e => e.path));
+    const { error } = await client.storage.from(bucket).remove(entries.map(e => e.path));
     if (error) {
       console.error(`Storage ${bucket} (batch) failed`, error);
       entries.forEach(e => failedIds.add(e.id));
-      return;
     }
-    const removed = new Set((data||[]).map(d => d.name));
-    entries.forEach(e => { if (!removed.has(e.path)) failedIds.add(e.id); });
+    // Sin error, un path ausente en `data` es un archivo que ya no existía en
+    // storage: se limpia su URL igual, si no la fila quedaría "pendiente" siempre.
   }
   await removeBatch('comprobantes', voucherEntries);
   await removeBatch('recibos', receiptEntries);
@@ -1894,10 +1893,19 @@ async function checkAndApplyLateFees() {
 }
 
 /* ── BLOQUEO FORZOSO DE LIMPIEZA DE ARCHIVOS (día 16+) ───────── */
+// Solo bloquea por lo mismo que "Descargar y limpiar" puede limpiar (pagos de
+// residentes) y solo por comprobantes aprobados hasta el día 15 del mes: lo que
+// se aprueba después espera a la ventana del mes siguiente. Los recibos no
+// cuentan porque se regeneran (y vuelven a tener receipt_url) al abrirlos.
 function pendingCleanupBlock() {
   const today = new Date();
   if (today.getDate() <= 15) return false;
-  return DB.payments.some(p => p.status === 'approved' && ((p.receiptUrl||p.receipt_url) || (p.voucherUrl||p.voucher_url)));
+  const cutoff = `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,'0')}-15`;
+  return DB.payments.some(p =>
+    (p.residentId||p.resident_id) && p.status === 'approved' &&
+    (p.voucherUrl||p.voucher_url) &&
+    String(p.approvedDate||p.approved_date||'').slice(0,10) <= cutoff
+  );
 }
 
 function enforceCleanupBlock() {
