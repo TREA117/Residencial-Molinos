@@ -6,16 +6,6 @@ function escH(s) {
   return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 }
 
-/* 'Mes Año' derivado de una fecha 'YYYY-MM-DD' — usado como valor de
-   compatibilidad para payments.month en flujos donde el mes ya no se le pide
-   al usuario (Cuota extraordinaria). Reutiliza _MONTH_NAMES (global, definido
-   en app.js, cargado antes que este archivo). */
-function _monthLabelFromDate(dateStr) {
-  const m = String(dateStr).match(/^(\d{4})-(\d{2})-(\d{2})/);
-  const d = m ? new Date(+m[1], +m[2]-1, +m[3]) : new Date(dateStr);
-  return `${_MONTH_NAMES[d.getMonth()]} ${d.getFullYear()}`;
-}
-
 /* DB.residents sin las cuentas de revisión de Google Play — usar esto (no
    DB.residents directo) en toda tabla, select o conteo que vea el admin. */
 function visibleResidents() {
@@ -415,7 +405,8 @@ function renderPayments() {
   // residente para pagar uno de esos cargos trae voucher_url y sí se revisa aquí.
   const residentPays = DB.payments.filter(p => (p.residentId||p.resident_id) && !isFineChargeRecord(p));
   const pending   = residentPays.filter(p=>p.status==='pending');
-  const all       = residentPays.filter(p=>p.status!=='rejected').filter(p=>!depto||p.depto===depto);
+  const type      = document.getElementById('filterPayType')?.value||'';
+  const all       = residentPays.filter(p=>p.status!=='rejected').filter(p=>(!depto||p.depto===depto)&&(!type||paymentType(p)===type));
   const ppb = document.getElementById('payPendingBadge');
   if (ppb) ppb.textContent = pending.length;
 
@@ -434,25 +425,88 @@ function renderPayments() {
 
   document.getElementById('tblPendingPayments').innerHTML = pending.map(p=>`<tr>
     <td style="font-weight:500">${escH(p.residentName||p.resident_name||'—')}</td>
-    <td><strong>${escH(p.depto||'—')}</strong></td><td>${escH(paymentPeriodLabel(p))}</td>
+    <td><strong>${escH(p.depto||'—')}</strong></td>
+    <td>${paymentTypeBadge(p)}</td><td>${escH(paymentMonthsText(p))}</td>
     <td>${fmt(p.amount)}</td>
     <td>${p.paymentDate||p.payment_date?fmtDate(p.paymentDate||p.payment_date):'—'}</td>
     <td>${fmtDate(p.sentDate||p.sent_date)}</td>
     <td><button class="btn btn-secondary btn-sm" onclick="viewVoucher(${p.id})">Ver imagen</button></td>
     <td style="display:flex;gap:6px">
       <button class="btn btn-success btn-sm" onclick="approvePayment(${p.id})">✓ Aprobar</button>
+      <button class="btn btn-secondary btn-sm" onclick="openEditPayment(${p.id})">✎ Editar</button>
       <button class="btn btn-danger btn-sm"  onclick="rejectPayment(${p.id})">✕ Rechazar</button>
       <button class="btn btn-danger btn-sm"  onclick="deletePayment(${p.id})">🗑 Eliminar</button>
-    </td></tr>`).join('')||'<tr><td colspan="8" style="text-align:center;color:var(--mist);padding:1.5rem">Sin comprobantes pendientes ✓</td></tr>';
+    </td></tr>`).join('')||'<tr><td colspan="9" style="text-align:center;color:var(--mist);padding:1.5rem">Sin comprobantes pendientes ✓</td></tr>';
 
   document.getElementById('tblAllPayments').innerHTML = all.map(p=>`<tr>
     <td>${escH(p.residentName||p.resident_name||'—')}</td><td>${escH(p.depto||'—')}</td>
-    <td>${escH(paymentPeriodLabel(p))}</td><td>${fmt(p.amount)}</td>
+    <td>${paymentTypeBadge(p)}</td><td>${escH(paymentMonthsText(p))}</td><td>${fmt(p.amount)}</td>
     <td><span class="badge ${p.status==='approved'?'badge-approved':p.status==='pending'?'badge-pending':'badge-rejected'}">${p.status==='approved'?'Aprobado':p.status==='pending'?'Pendiente':'Rechazado'}</span></td>
     <td>${(p.receiptNum||p.receipt_num)?`<button class="btn btn-secondary btn-sm" onclick="showReceipt(${p.id})">${escH(p.receiptNum||p.receipt_num)}</button>`:'—'}</td>
     <td><button class="btn btn-danger btn-sm" onclick="deletePayment(${p.id})">🗑 Eliminar</button></td>
   </tr>`).join('');
   updatePendingCounts();
+}
+
+function paymentTypeBadge(p) {
+  const t = paymentType(p);
+  const cls = t === 'Multa' ? 'badge-rejected' : t === 'Adeudo' ? 'badge-pending' : t === 'Extraordinaria' ? 'badge-gold' : 'badge-approved';
+  return `<span class="badge ${cls}">${PAYMENT_TYPE_LABELS[t]}</span>`;
+}
+
+/* ── Corregir un comprobante antes de aprobarlo ─────────────── */
+function openEditPayment(id) {
+  const p = DB.payments.find(p => p.id === id);
+  if (!p || p.status !== 'pending') return;
+  const type = paymentType(p);
+  const payDate = p.paymentDate || p.payment_date || p.sentDate || p.sent_date;
+  const start = monthLabelToDate(p.month);
+  const current = start ? dateToMonthLabel(start) : monthLabelFromDate(payDate);
+  const now = new Date();
+  const labels = [];
+  for (let i = -12; i <= 12; i++) {
+    const d = new Date(now.getFullYear(), now.getMonth() + i, 1);
+    labels.push(`${_MONTH_NAMES[d.getMonth()]} ${d.getFullYear()}`);
+  }
+  if (!labels.includes(current)) labels.unshift(current);
+  document.getElementById('editPayId').value = p.id;
+  document.getElementById('editPayInfo').textContent = `${p.residentName || p.resident_name || '—'} · Depto ${p.depto || '—'} · Fecha de pago ${payDate ? fmtDate(payDate) : '—'}`;
+  document.getElementById('editPayType').innerHTML = paymentTypeOptions(PAYMENT_TYPES, type);
+  document.getElementById('editPayMonth').innerHTML = labels.map(l => `<option value="${escH(l)}">${escH(l)}</option>`).join('');
+  document.getElementById('editPayMonth').value = current;
+  fillMonthToOptions('editPayMonthTo', current);
+  const to = p.periodTo || p.period_to;
+  document.getElementById('editPayMonthTo').value = type === 'Mensualidad' && to && to !== start ? dateToMonthLabel(to) : '';
+  document.getElementById('editPayAmount').value = Number(p.amount);
+  onEditPayTypeChange();
+  openModal('modalEditPayment');
+}
+
+function onEditPayTypeChange() {
+  togglePaymentTypeFields(document.getElementById('editPayType').value,
+    { month: 'editPayMonthField', monthLabel: 'editPayMonthLabel', monthTo: 'editPayMonthToField', grid: 'editPayGrid' });
+}
+
+async function saveEditPayment() {
+  const p = DB.payments.find(p => String(p.id) === document.getElementById('editPayId').value);
+  if (!p) return;
+  const amount = parseFloat(document.getElementById('editPayAmount').value);
+  if (!(amount > 0)) { showToast('El monto no es válido', 'error'); return; }
+  const changes = {
+    ...paymentTypeColumns(document.getElementById('editPayType').value, document.getElementById('editPayMonth').value,
+      document.getElementById('editPayMonthTo').value, p.paymentDate || p.payment_date || p.sentDate || p.sent_date),
+    amount, covers_full_year: false, period_year: null,
+  };
+  try {
+    await window.SUPABASE.update('payments', p.id, changes);
+  } catch(e) {
+    console.error('No se pudo corregir el pago', e);
+    showToast('Error al guardar: ' + (e?.message||e), 'error'); return;
+  }
+  Object.assign(p, changes, { periodFrom: changes.period_from, periodTo: changes.period_to, coversFullYear: false, periodYear: null });
+  closeModal('modalEditPayment');
+  renderPayments();
+  showToast('Pago corregido ✓ Revisa y aprueba');
 }
 
 function openCashPaymentModal() {
@@ -466,7 +520,7 @@ function openCashPaymentModal() {
   document.getElementById('cashAmount').value = DB.settings?.defaultFee || 400;
   document.getElementById('cashDate').value   = new Date().toISOString().split('T')[0];
   document.getElementById('cashNotes').value  = '';
-  document.getElementById('cashType').value   = 'Mantenimiento';
+  document.getElementById('cashType').innerHTML = paymentTypeOptions(PAYMENT_TYPES, 'Mensualidad');
   document.getElementById('cashFineSection')?.classList.add('hidden');
   document.getElementById('cashMonthToField')?.classList.remove('hidden');
   // Restablecer visibilidad del campo "Mes de pago" — se oculta cuando el
@@ -497,10 +551,7 @@ function _populateCashMonthOptions() {
 function onCashTypeChange() {
   const type = document.getElementById('cashType').value;
   const section = document.getElementById('cashFineSection');
-  const monthField = document.getElementById('cashMonthField');
-  const monthGrid = document.getElementById('cashMonthAmountGrid');
   const hasLinkedCharge = type === 'Multa' || type === 'Adeudo';
-  const isExtraordinaria = type === 'Extraordinaria';
 
   // "Cargo pendiente a saldar" solo aplica a Multa/Adeudo — una cuota
   // extraordinaria no se vincula a un cargo previamente creado en este flujo.
@@ -516,13 +567,9 @@ function onCashTypeChange() {
     section?.classList.add('hidden');
   }
 
-  // Pagar varios meses de una vez solo aplica a mantenimiento.
-  document.getElementById('cashMonthToField')?.classList.toggle('hidden', type !== 'Mantenimiento');
-
-  // Una cuota extraordinaria no se vincula a un mes específico — el pago
-  // queda registrado solo con la fecha de pago (#cashDate).
-  monthField?.classList.toggle('hidden', isExtraordinaria);
-  if (monthGrid) monthGrid.style.gridTemplateColumns = isExtraordinaria ? '1fr' : '1fr 1fr';
+  // El mes solo se elige en mensualidad y anualidad; en los demás tipos se
+  // toma de la fecha de pago (#cashDate).
+  togglePaymentTypeFields(type, { month: 'cashMonthField', monthLabel: 'cashMonthLabel', monthTo: 'cashMonthToField', grid: 'cashMonthAmountGrid' });
 }
 
 function onCashResidentChange() {
@@ -547,19 +594,18 @@ function _populateCashFineSelect() {
 
 async function saveCashPayment() {
   const residentId = document.getElementById('cashResidentId').value;
-  const category   = document.getElementById('cashType')?.value || 'Mantenimiento';
-  const isExtraordinaria = category === 'Extraordinaria';
-  // Una cuota extraordinaria no se vincula a un mes específico — el campo
-  // está oculto en el formulario (ver onCashTypeChange) y no se exige aquí.
-  const month      = isExtraordinaria ? '' : document.getElementById('cashMonth').value;
-  const monthTo    = category === 'Mantenimiento' ? document.getElementById('cashMonthTo').value : '';
+  const payType    = document.getElementById('cashType')?.value || 'Mensualidad';
+  const isExtraordinaria = payType === 'Extraordinaria';
+  const month      = document.getElementById('cashMonth').value;
+  const monthTo    = document.getElementById('cashMonthTo').value;
   const amount     = parseFloat(document.getElementById('cashAmount').value);
   const payDate    = document.getElementById('cashDate').value;
   const notes      = document.getElementById('cashNotes').value.trim();
   const linkedFineId = document.getElementById('cashLinkedFineId')?.value || '';
-  if (!residentId || !amount || !payDate || (!isExtraordinaria && !month)) {
+  if (!residentId || !amount || !payDate || (isMonthlyType(payType) && !month)) {
     showToast('Completa todos los campos requeridos', 'error'); return;
   }
+  const { category, month: monthValue, ...period } = paymentTypeColumns(payType, month, monthTo, payDate);
   if ((category === 'Multa' || category === 'Adeudo') && !linkedFineId) {
     showToast('Selecciona el cargo pendiente a saldar antes de registrar', 'error'); return;
   }
@@ -571,12 +617,6 @@ async function saveCashPayment() {
   const yyyy = d.getFullYear();
   const receiptNum = `${yyyy}-${mm}-${resident.depto}`;
   const descMap = { Mantenimiento: 'Cuota mantenimiento', Multa: 'Multa', Adeudo: 'Adeudo', Extraordinaria: 'Cuota extraordinaria' };
-  // La columna payments.month no se confirmó que acepte NULL — para
-  // Extraordinaria se deriva un valor de compatibilidad a partir de la fecha
-  // de pago en vez de pedirlo en el formulario (nunca se le muestra al
-  // usuario ni se usa en el Concepto del recibo, ver buildReceiptHTML).
-  const monthValue = isExtraordinaria ? _monthLabelFromDate(payDate) : month;
-  const period = periodColumns(monthValue, monthTo);
   const monthsText = paymentMonthsText({ month: monthValue, ...period });
   const desc = isExtraordinaria
     ? `${descMap[category]||category} — Depto ${resident.depto}`
@@ -657,9 +697,37 @@ async function saveCashPayment() {
   }
 }
 
-async function approvePayment(id) {
+/* Cargos pendientes del mismo tipo que este comprobante podría estar pagando. */
+function chargesForPayment(p) {
+  const rid = p.resident_id || p.residentId;
+  return DB.payments.filter(f => f.id !== p.id && (f.resident_id === rid || f.residentId === rid) &&
+    f.category === p.category && f.status === 'pending' && isFineChargeRecord(f));
+}
+
+function confirmChargeSelection() {
+  const id = Number(document.getElementById('chargePayId').value);
+  const chargeId = document.getElementById('chargeSelect').value;
+  closeModal('modalSelectCharge');
+  approvePayment(id, chargeId);
+}
+
+/* chargeId: cargo elegido cuando hay varios; '' = no aplicar a ninguno. */
+async function approvePayment(id, chargeId) {
   const p = DB.payments.find(p=>p.id===id);
   if (!p) return;
+  const charges = chargesForPayment(p);
+  if (chargeId === undefined) {
+    if (charges.length > 1) {
+      document.getElementById('chargePayId').value = id;
+      document.getElementById('chargeInfo').textContent = `Depto ${p.depto} pagó ${fmt(p.amount)} y tiene ${charges.length} cargos pendientes de este tipo.`;
+      document.getElementById('chargeSelect').innerHTML = charges.map(f =>
+        `<option value="${escH(f.id)}">${escH(f.month||'—')} — ${fmt(f.amount)} — ${escH(f.description||'')}</option>`).join('') +
+        '<option value="">No aplicar a ningún cargo</option>';
+      openModal('modalSelectCharge');
+      return;
+    }
+    chargeId = charges[0]?.id ?? '';
+  }
   const today = new Date();
   const mm    = String(today.getMonth()+1).padStart(2,'0');
   const yyyy  = today.getFullYear();
@@ -697,17 +765,8 @@ async function approvePayment(id) {
   updatePendingCounts();
 
   // Si el comprobante aprobado corresponde a una multa/adeudo/extraordinaria, descontar del cargo pendiente
-  if (category === 'Multa' || category === 'Adeudo' || category === 'Extraordinaria') {
-    const rid = p.resident_id || p.residentId;
-    const linkedFine = DB.payments.find(f =>
-      String(f.id) !== String(id) &&
-      (f.resident_id === rid || f.residentId === rid) &&
-      f.category === category &&
-      f.status === 'pending' &&
-      !f.voucher_url && !f.voucherUrl
-    );
-    if (linkedFine) await _applyPaymentToFine(linkedFine.id, p.amount);
-  }
+  const charge = charges.find(f => String(f.id) === String(chargeId));
+  if (charge) await _applyPaymentToFine(charge.id, p.amount);
 
   showToast('✓ Pago aprobado — Recibo '+receiptNum+' generado');
 
@@ -1680,5 +1739,4 @@ async function deleteFine(id) {
   }
 }
 
-/* El recargo por pago tardío lo aplica el servidor (fn_aplicar_recargos). */
 const MONTHS_ES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];

@@ -134,6 +134,10 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
               <span>Multas / Adeudos</span>
             </div>
+            <div class="nav-item" onclick="goTo('morosos')">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V5l7-3 7 3v16"/><line x1="12" y1="8" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+              <span>Morosos / Cuota extra</span>
+            </div>
           </div>
           <div class="nav-section">Finanzas</div>
           <div class="nav-item" onclick="goTo('finances')">
@@ -253,19 +257,24 @@
         <div class="card" style="margin-bottom:1rem">
           <div class="card-head"><span class="card-title">Pendientes de revisión <span id="payPendingBadge" class="badge badge-pending">0</span></span></div>
           <div class="tbl-wrap"><table>
-            <thead><tr><th tabindex="0">Residente</th><th tabindex="0">Depto</th><th tabindex="0">Mes</th><th tabindex="0">Monto</th><th tabindex="0">Fecha pago</th><th tabindex="0">Enviado</th><th tabindex="0">Comprobante</th><th class="no-sort">Acciones</th></tr></thead>
+            <thead><tr><th tabindex="0">Residente</th><th tabindex="0">Depto</th><th tabindex="0">Tipo</th><th tabindex="0">Mes</th><th tabindex="0">Monto</th><th tabindex="0">Fecha pago</th><th tabindex="0">Enviado</th><th tabindex="0">Comprobante</th><th class="no-sort">Acciones</th></tr></thead>
             <tbody id="tblPendingPayments"></tbody>
           </table></div>
         </div>
         <div class="card">
           <div class="card-head">
             <span class="card-title">Historial</span>
-            <select id="filterPayDepto" style="padding:5px 10px;border:1px solid var(--c-border);border-radius:var(--r-sm);font-size:13px" onchange="renderPayments()">
-              <option value="">Todos los deptos</option>
-            </select>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <select id="filterPayType" style="padding:5px 10px;border:1px solid var(--c-border);border-radius:var(--r-sm);font-size:13px" onchange="renderPayments()">
+                <option value="">Todos los tipos</option><option value="Mensualidad">Mensualidad</option><option value="Anualidad">Anualidad</option><option value="Extraordinaria">Cuota extraordinaria</option><option value="Multa">Multa</option><option value="Adeudo">Adeudo</option>
+              </select>
+              <select id="filterPayDepto" style="padding:5px 10px;border:1px solid var(--c-border);border-radius:var(--r-sm);font-size:13px" onchange="renderPayments()">
+                <option value="">Todos los deptos</option>
+              </select>
+            </div>
           </div>
           <div class="tbl-wrap"><table>
-            <thead><tr><th tabindex="0">Residente</th><th tabindex="0">Depto</th><th tabindex="0">Mes</th><th tabindex="0">Monto</th><th tabindex="0">Estado</th><th tabindex="0">Recibo</th><th class="no-sort">Acciones</th></tr></thead>
+            <thead><tr><th tabindex="0">Residente</th><th tabindex="0">Depto</th><th tabindex="0">Tipo</th><th tabindex="0">Mes</th><th tabindex="0">Monto</th><th tabindex="0">Estado</th><th tabindex="0">Recibo</th><th class="no-sort">Acciones</th></tr></thead>
             <tbody id="tblAllPayments"></tbody>
           </table></div>
         </div>
@@ -370,6 +379,7 @@
             <tbody id="tblMyPayments"></tbody>
           </table></div>
         </div>
+        <div id="residentBoard"></div>
       </div>
 
       <!-- ── MY ACCOUNT (resident) ──────────────────── -->
@@ -426,6 +436,34 @@
             <thead><tr><th tabindex="0">Residente</th><th tabindex="0">Depto</th><th tabindex="0">Tipo</th><th tabindex="0">Descripción</th><th tabindex="0">Monto</th><th tabindex="0">Mes</th><th class="no-sort">Acciones</th></tr></thead>
             <tbody id="tblFines"></tbody>
           </table></div>
+        </div>
+      </div>
+
+      <!-- ── MOROSOS Y CUOTA EXTRAORDINARIA (admin) ─── -->
+      <div id="pageMorosos" class="page">
+        <div class="page-header"><div class="page-title">Morosos y cuota extraordinaria</div><div class="page-sub">Lo que publiques aquí lo ven todos los residentes en "Mis pagos"</div></div>
+        <div class="card" style="margin-bottom:1rem">
+          <div class="card-head"><span class="card-title">Agregar o actualizar moroso</span></div>
+          <div class="card-body">
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px">
+              <div class="field"><label for="morosoDepto">Departamento</label><select id="morosoDepto" onchange="onMorosoDeptoChange()"></select></div>
+              <div class="field"><label for="morosoMonto">Monto que debe ($)</label><input type="number" id="morosoMonto" min="0" step="0.01"></div>
+              <div class="field"><label for="morosoNota">Nota interna (opcional)</label><input type="text" id="morosoNota" placeholder="Solo la ve administración"></div>
+            </div>
+            <div class="field-hint" id="morosoHint" style="margin-bottom:12px">Las multas y adeudos pendientes del departamento se suman solos.</div>
+            <button class="btn btn-gold btn-sm" onclick="saveMoroso()">Guardar</button>
+          </div>
+        </div>
+        <div class="card" style="margin-bottom:1rem">
+          <div class="card-head"><span class="card-title">Departamentos con adeudo</span></div>
+          <div class="tbl-wrap"><table>
+            <thead><tr><th tabindex="0">Depto</th><th tabindex="0">Capturado</th><th tabindex="0">Multas y adeudos</th><th tabindex="0">Total</th><th tabindex="0">Nota</th><th tabindex="0">Estado</th><th class="no-sort">Acciones</th></tr></thead>
+            <tbody id="tblMorosos"></tbody>
+          </table></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><span class="card-title">Cuota extraordinaria</span></div>
+          <div class="card-body" id="cuotaAdminArea"></div>
         </div>
       </div>
 
@@ -518,15 +556,10 @@
     <div class="modal-head"><span class="modal-title">Subir comprobante de pago</span><button class="modal-close" onclick="closeModal('modalUploadPayment')">✕</button></div>
     <div class="modal-body">
       <div class="field"><label for="payType">Tipo de pago</label>
-        <select id="payType" onchange="onPayTypeChange()">
-          <option value="Mantenimiento">Mantenimiento mensual</option>
-          <option value="Multa">Multa</option>
-          <option value="Adeudo">Adeudo</option>
-          <option value="Extraordinaria">Cuota extraordinaria</option>
-        </select>
+        <select id="payType" onchange="onPayTypeChange()"></select>
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px" id="payMonthAmountGrid">
-        <div class="field" id="payMonthField"><label for="payMonth">Mes de pago</label>
+        <div class="field" id="payMonthField"><label for="payMonth" id="payMonthLabel">Mes de pago</label>
           <select id="payMonth" onchange="fillMonthToOptions('payMonthTo', this.value)"></select>
         </div>
         <div class="field"><label for="payAmount">Monto pagado (MXN)</label><input type="number" id="payAmount" placeholder="1500.00"></div>
@@ -546,6 +579,44 @@
     <div class="modal-foot">
       <button class="btn btn-secondary" onclick="closeModal('modalUploadPayment')">Cancelar</button>
       <button class="btn btn-gold" onclick="savePayment()">Enviar comprobante</button>
+    </div>
+  </div>
+</div>
+
+<!-- Edit pending payment -->
+<div class="modal-overlay" id="modalEditPayment">
+  <div class="modal" style="max-width:420px">
+    <div class="modal-head"><span class="modal-title">Corregir pago</span><button class="modal-close" onclick="closeModal('modalEditPayment')">✕</button></div>
+    <div class="modal-body">
+      <input type="hidden" id="editPayId">
+      <div class="field-hint" id="editPayInfo" style="margin-bottom:12px"></div>
+      <div class="field"><label for="editPayType">Tipo de pago</label><select id="editPayType" onchange="onEditPayTypeChange()"></select></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px" id="editPayGrid">
+        <div class="field" id="editPayMonthField"><label for="editPayMonth" id="editPayMonthLabel">Mes de pago</label><select id="editPayMonth" onchange="fillMonthToOptions('editPayMonthTo', this.value)"></select></div>
+        <div class="field"><label for="editPayAmount">Monto ($)</label><input type="number" id="editPayAmount" min="0.01" step="0.01"></div>
+      </div>
+      <div class="field" id="editPayMonthToField"><label for="editPayMonthTo">¿Cubre varios meses? Hasta</label><select id="editPayMonthTo"></select></div>
+      <div class="field-hint">En cuota extraordinaria, multa y adeudo el mes se toma de la fecha de pago.</div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-secondary" onclick="closeModal('modalEditPayment')">Cancelar</button>
+      <button class="btn btn-gold" onclick="saveEditPayment()">Guardar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Select charge to settle -->
+<div class="modal-overlay" id="modalSelectCharge">
+  <div class="modal" style="max-width:420px">
+    <div class="modal-head"><span class="modal-title">¿A qué cargo se aplica?</span><button class="modal-close" onclick="closeModal('modalSelectCharge')">✕</button></div>
+    <div class="modal-body">
+      <input type="hidden" id="chargePayId">
+      <div class="field-hint" id="chargeInfo" style="margin-bottom:12px"></div>
+      <div class="field"><label for="chargeSelect">Cargo pendiente</label><select id="chargeSelect"></select></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-secondary" onclick="closeModal('modalSelectCharge')">Cancelar</button>
+      <button class="btn btn-gold" onclick="confirmChargeSelection()">Aprobar pago</button>
     </div>
   </div>
 </div>
@@ -623,12 +694,7 @@
     <div class="modal-body">
       <div class="field"><label for="cashResidentId">Residente</label><select id="cashResidentId" onchange="onCashResidentChange()"></select></div>
       <div class="field"><label for="cashType">Tipo de cargo</label>
-        <select id="cashType" onchange="onCashTypeChange()">
-          <option value="Mantenimiento">Mantenimiento mensual</option>
-          <option value="Multa">Multa</option>
-          <option value="Adeudo">Adeudo</option>
-          <option value="Extraordinaria">Cuota extraordinaria</option>
-        </select>
+        <select id="cashType" onchange="onCashTypeChange()"></select>
       </div>
       <div id="cashFineSection" class="hidden">
         <div class="field"><label for="cashLinkedFineId">Cargo pendiente a saldar</label><select id="cashLinkedFineId"><option value="">— Pago independiente —</option></select><div class="field-hint">Selecciona el cargo al que aplica este pago (opcional)</div></div>
@@ -732,9 +798,10 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js/dist/umd/supabase.min.js"></script>
 <script src="js/supabase.js?v=20260624"></script>
 <script src="js/db.js?v=20260701"></script>
-<script src="js/data.js?v=20261215c"></script>
+<script src="js/data.js?v=20261215e"></script>
 <script src="js/auth.js?v=20261215c"></script>
-<script src="js/app.js?v=20261215d"></script>
-<script src="js/admin.js?v=20261215d"></script>
+<script src="js/app.js?v=20261215e"></script>
+<script src="js/admin.js?v=20261215e"></script>
+<script src="js/morosos.js?v=20261215e"></script>
 </body>
 </html>

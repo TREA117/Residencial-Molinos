@@ -42,11 +42,44 @@ function isFineChargeRecord(p) {
   return (p.category === 'Multa' || p.category === 'Adeudo' || p.category === 'Extraordinaria') && !p.voucherUrl && !p.voucher_url;
 }
 
-// Mantenimiento se identifica por su mes; los demás tipos por su categoría.
-function paymentPeriodLabel(p) {
-  if (p.category === 'Extraordinaria') return 'Cuota extraordinaria';
-  if (p.category === 'Multa' || p.category === 'Adeudo') return `${p.category} ${p.month || ''}`.trim();
-  return paymentMonthsText(p);
+/* ── Tipo de pago ────────────────────────────────────────────────
+   Mensualidad y Anualidad se guardan como category 'Mantenimiento'; la
+   anualidad además cubre 12 meses con period_from/period_to. */
+const PAYMENT_TYPES = ['Mensualidad', 'Anualidad', 'Extraordinaria', 'Multa', 'Adeudo'];
+const PAYMENT_TYPE_LABELS = { Mensualidad: 'Mensualidad', Anualidad: 'Anualidad', Extraordinaria: 'Cuota extraordinaria', Multa: 'Multa', Adeudo: 'Adeudo' };
+const isMonthlyType = type => type === 'Mensualidad' || type === 'Anualidad';
+
+function paymentType(p) {
+  if (p.category === 'Multa' || p.category === 'Adeudo' || p.category === 'Extraordinaria') return p.category;
+  if (p.coversFullYear || p.covers_full_year) return 'Anualidad';
+  const [y1, m1] = String(p.periodFrom || p.period_from || '').split('-').map(Number);
+  const [y2, m2] = String(p.periodTo   || p.period_to   || '').split('-').map(Number);
+  return y1 && y2 && (y2 - y1) * 12 + (m2 - m1) >= 11 ? 'Anualidad' : 'Mensualidad';
+}
+/* Columnas de payments para un tipo: mensualidad/anualidad usan el mes elegido;
+   los demás tipos toman el mes de la fecha de pago. */
+function paymentTypeColumns(type, monthLabel, monthTo, paymentDate) {
+  if (!isMonthlyType(type)) return { category: type, month: monthLabelFromDate(paymentDate), period_from: null, period_to: null };
+  let to = monthTo;
+  if (type === 'Anualidad') {
+    const [y, m] = monthLabelToDate(monthLabel).split('-').map(Number);
+    const end = new Date(y, m - 1 + 11, 1);
+    to = `${_MONTH_NAMES[end.getMonth()]} ${end.getFullYear()}`;
+  }
+  return { category: 'Mantenimiento', month: monthLabel, period_from: null, period_to: null, ...periodColumns(monthLabel, to) };
+}
+/* Muestra u oculta los campos de mes de un formulario según el tipo. */
+function togglePaymentTypeFields(type, { month, monthLabel, monthTo, grid }) {
+  const show = isMonthlyType(type);
+  document.getElementById(month)?.classList.toggle('hidden', !show);
+  document.getElementById(monthTo)?.classList.toggle('hidden', type !== 'Mensualidad');
+  const label = document.getElementById(monthLabel);
+  if (label) label.textContent = type === 'Anualidad' ? 'Mes de inicio (12 meses)' : 'Mes de pago';
+  const g = document.getElementById(grid);
+  if (g) g.style.gridTemplateColumns = show ? '1fr 1fr' : '1fr';
+}
+function paymentTypeOptions(types, selected) {
+  return types.map(t => `<option value="${t}"${t === selected ? ' selected' : ''}>${PAYMENT_TYPE_LABELS[t]}</option>`).join('');
 }
 
 /* ── Periodo cubierto (pagos de varios meses) ────────────────────
@@ -177,15 +210,13 @@ function toDbPayment(obj, currentUser, depto) {
     resident_id:   currentUser.id,
     resident_name: currentUser.name,
     depto,
-    month:         obj.month,
     amount:        obj.amount,
     status:        'pending',
     type:          'income',
     sent_date:     new Date().toISOString().split('T')[0],
     voucher_url:   obj.voucherUrl || null,
     payment_date:  obj.paymentDate || null,
-    category:      obj.category || 'Mantenimiento',
-    ...periodColumns(obj.month, obj.monthTo),
+    ...paymentTypeColumns(obj.type, obj.month, obj.monthTo, obj.paymentDate),
   };
 }
 

@@ -39,7 +39,8 @@ Residencial-Molinos-main/
 │   ├── data.js             ← loadDB(), normalizeUser/Payment(), syncResidentsFromUsers(), toDbPayment(), toDbTransaction()
 │   ├── auth.js             ← login, registro, sesión persistente (localStorage), timeout inactividad 10min
 │   ├── app.js              ← Vistas residente: mis pagos, estado cuenta, subir comprobante, recibo, contactos
-│   └── admin.js            ← Vistas admin: dashboard, residentes, comprobantes, archivos, finanzas, reportes, contactos editor
+│   ├── admin.js            ← Vistas admin: dashboard, residentes, comprobantes, archivos, finanzas, reportes, contactos editor
+│   └── morosos.js          ← Morosos y cuota extraordinaria: gestión (admin) y panel publicado (residente)
 ├── assets/
 │   ├── LogoM3.svg          ← Logo oficial (preferir siempre SVG)
 │   ├── LogoM3.jpg          ← Fallback

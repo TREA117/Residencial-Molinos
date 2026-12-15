@@ -74,6 +74,7 @@ async function goTo(page) {
     contacts:     renderContacts,
     editContacts: renderEditContacts,
     reglamento:   typeof renderReglamento === 'function' ? renderReglamento : null,
+    morosos:      renderMorosos,
     fines:        typeof renderFines      === 'function' ? renderFines      : null,
     myReglamento: renderMyReglamento,
   };
@@ -155,6 +156,7 @@ function checkPaymentBanner() {
 function renderMyPayments() {
   if (!currentUser) return;
   checkPaymentBanner();
+  renderResidentBoard();
 
   const res = DB.residents.find(r =>
     r.userId === currentUser.id || r.user_id === currentUser.id || r.email === currentUser.email
@@ -459,10 +461,7 @@ function openModalUploadPayment() {
   populatePayMonthOptions();
   const payTypeSel = document.getElementById('payType');
   if (payTypeSel) {
-    const options = currentUser?.exento_mantenimiento
-      ? [['Multa','Multa'],['Adeudo','Adeudo'],['Extraordinaria','Cuota extraordinaria']]
-      : [['Mantenimiento','Mantenimiento mensual'],['Multa','Multa'],['Adeudo','Adeudo'],['Extraordinaria','Cuota extraordinaria']];
-    payTypeSel.innerHTML = options.map(([v,l]) => `<option value="${v}">${l}</option>`).join('');
+    payTypeSel.innerHTML = paymentTypeOptions(PAYMENT_TYPES.filter(t => !currentUser?.exento_mantenimiento || !isMonthlyType(t)));
   }
   document.getElementById('payAmount').value    = '';
   document.getElementById('payDate').value      = new Date().toISOString().split('T')[0];
@@ -471,16 +470,11 @@ function openModalUploadPayment() {
   openModal('modalUploadPayment');
 }
 
-/* Una cuota extraordinaria no se vincula a un mes específico — el pago
-   queda registrado solo con la fecha de pago (#payDate). */
+/* El mes solo se elige en mensualidad y anualidad; en los demás tipos se toma
+   de la fecha de pago (#payDate). */
 function onPayTypeChange() {
-  const type = document.getElementById('payType')?.value;
-  const isExtraordinaria = type === 'Extraordinaria';
-  const monthField = document.getElementById('payMonthField');
-  const grid = document.getElementById('payMonthAmountGrid');
-  monthField?.classList.toggle('hidden', isExtraordinaria);
-  document.getElementById('payMonthToField')?.classList.toggle('hidden', type !== 'Mantenimiento');
-  if (grid) grid.style.gridTemplateColumns = isExtraordinaria ? '1fr' : '1fr 1fr';
+  togglePaymentTypeFields(document.getElementById('payType')?.value,
+    { month: 'payMonthField', monthLabel: 'payMonthLabel', monthTo: 'payMonthToField', grid: 'payMonthAmountGrid' });
 }
 
 function simulateUpload() { document.getElementById('payFile').click(); }
@@ -495,6 +489,7 @@ async function savePayment() {
   const file        = document.getElementById('payFile')?.files?.[0] || null;
 
   if (!amount) { showToast('Ingresa el monto pagado', 'error'); return; }
+  if (!paymentDate) { showToast('Indica la fecha de pago', 'error'); return; }
   if (!file)   { showToast('Adjunta el comprobante de pago', 'error'); return; }
 
   const res = DB.residents.find(r =>
@@ -527,13 +522,9 @@ async function savePayment() {
   }
 
   // Guardar registro de pago
-  const payType = document.getElementById('payType')?.value || 'Mantenimiento';
-  // La columna payments.month no se confirmó que acepte NULL — para
-  // Extraordinaria (campo oculto, ver onPayTypeChange) se deriva un valor de
-  // compatibilidad a partir de la fecha de pago en vez de pedirlo al usuario.
-  const monthValue = payType === 'Extraordinaria' ? monthLabelFromDate(paymentDate) : month;
-  const monthTo = payType === 'Mantenimiento' ? document.getElementById('payMonthTo')?.value : '';
-  const payRecord = toDbPayment({ month: monthValue, monthTo, amount, voucherUrl, paymentDate, category: payType }, currentUser, res.depto);
+  const payType = document.getElementById('payType')?.value || 'Mensualidad';
+  const monthTo = document.getElementById('payMonthTo')?.value || '';
+  const payRecord = toDbPayment({ month, monthTo, amount, voucherUrl, paymentDate, type: payType }, currentUser, res.depto);
   try {
     const rows = await window.SUPABASE.insert('payments', payRecord);
     const row = Array.isArray(rows) ? rows[0] : rows;
@@ -618,7 +609,8 @@ function buildReceiptHTML(p) {
   const _esc         = typeof escH === 'function' ? escH : s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
   const concept      = _esc((p.category === 'Multa' || p.category === 'Adeudo' || p.category === 'Extraordinaria')
     ? (p.description || p.category)
-    : (p.coversFullYear ? `Cuota de mantenimiento — Año completo ${p.periodYear || ''}`.trim() : 'Cuota de mantenimiento mensual'));
+    : (p.coversFullYear ? `Cuota de mantenimiento — Año completo ${p.periodYear || ''}`.trim()
+      : paymentType(p) === 'Anualidad' ? 'Cuota de mantenimiento — Anualidad' : 'Cuota de mantenimiento mensual'));
 
   return `
     <div class="receipt">
