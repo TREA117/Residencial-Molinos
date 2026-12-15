@@ -457,7 +457,8 @@
           </div>
         </div>
         <div class="card" style="margin-bottom:1rem">
-          <div class="card-head"><span class="card-title">Departamentos con adeudo</span></div>
+          <div class="card-head"><span class="card-title">Departamentos con adeudo — Total <span id="morososTotal">$0.00</span></span>
+            <select id="filterMorosoType" aria-label="Filtrar por tipo" style="padding:5px 10px;border:1px solid var(--c-border);border-radius:var(--r-sm);font-size:13px" onchange="renderMorososTable()"><option value="">Todos los tipos</option><option value="Adeudo">Adeudo</option><option value="Multa">Multa</option></select></div>
           <div class="tbl-wrap"><table>
             <thead><tr><th tabindex="0">Depto</th><th tabindex="0">Capturado</th><th tabindex="0">Multas y adeudos</th><th tabindex="0">Total</th><th tabindex="0">Detalle</th><th class="no-sort">Acciones</th></tr></thead>
             <tbody id="tblMorosos"></tbody>
@@ -804,6 +805,6 @@
 <script src="js/auth.js?v=20261215c"></script>
 <script src="js/app.js?v=20261215e"></script>
 <script src="js/admin.js?v=20261215f"></script>
-<script src="js/morosos.js?v=20261215h"></script>
+<script src="js/morosos.js?v=20261215i"></script>
 </body>
 </html>

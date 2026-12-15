@@ -4,6 +4,7 @@
    ven depto, total, tipo y comentario (fn_morosos_publicos), nunca nombres.
    ================================================================ */
 let MOROSOS = [];
+let BOARD_MOROSOS = []; // lo publicado, para filtrar sin volver a consultar
 
 /* Multas y adeudos pendientes de un depto (cargos, no comprobantes). */
 function deptoCharges(depto) {
@@ -39,27 +40,33 @@ async function renderMorosos() {
 }
 
 function renderMorososTable() {
+  const type = document.getElementById('filterMorosoType')?.value || '';
+  let grandTotal = 0;
   const deptos = [...new Set([
     ...MOROSOS.filter(m => Number(m.monto) > 0).map(m => m.depto),
     ...DB.payments.filter(p => p.depto && deptoPendingCharges(p.depto) > 0).map(p => p.depto),
   ])].sort((a, b) => a.localeCompare(b, 'es', { numeric: true }));
   document.getElementById('tblMorosos').innerHTML = deptos.map(d => {
     const m = MOROSOS.find(x => x.depto === d);
-    const charges = deptoPendingCharges(d), manual = Number(m?.monto || 0);
     const items = [
-      ...(manual > 0 ? [{ tipo: m.tipo, comentario: m.nota, monto: manual }] : []),
+      ...(Number(m?.monto) > 0 ? [{ tipo: m.tipo, comentario: m.nota, monto: m.monto, manual: true }] : []),
       ...deptoCharges(d).map(p => ({ tipo: p.category, comentario: p.description, mes: p.month, monto: p.amount })),
-    ];
+    ].filter(i => !type || i.tipo === type);
+    if (!items.length) return '';
+    const total  = items.reduce((s, i) => s + Number(i.monto), 0);
+    const manual = items.filter(i => i.manual).reduce((s, i) => s + Number(i.monto), 0);
+    grandTotal += total;
     return `<tr>
       <td><strong>${escH(d)}</strong></td>
-      <td>${fmt(manual)}</td><td>${fmt(charges)}</td>
-      <td style="font-weight:600">${fmt(manual + charges)}</td>
+      <td>${fmt(manual)}</td><td>${fmt(total - manual)}</td>
+      <td style="font-weight:600">${fmt(total)}</td>
       <td style="min-width:240px;white-space:normal">${adeudoDetailHTML(items)}</td>
       <td style="display:flex;gap:6px" data-depto="${escH(d)}">
         <button class="btn btn-secondary btn-sm" onclick="editMoroso(this.parentNode.dataset.depto)">Editar</button>
         ${manual > 0 ? '<button class="btn btn-danger btn-sm" onclick="deleteMoroso(this.parentNode.dataset.depto)">Eliminar</button>' : ''}
       </td></tr>`;
   }).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--mist);padding:1.5rem">Sin departamentos con adeudo</td></tr>';
+  document.getElementById('morososTotal').textContent = fmt(grandTotal);
 }
 
 function editMoroso(depto) {
@@ -185,7 +192,8 @@ async function renderResidentBoard() {
   const [mor, cuota] = await Promise.all([client.rpc('fn_morosos_publicos'), client.rpc('fn_cuota_extraordinaria')]);
   if (mor.error || cuota.error) { console.warn('No se pudo cargar el panel', mor.error || cuota.error); area.innerHTML = ''; return; }
   const byDepto = (a, b) => a.depto.localeCompare(b.depto, 'es', { numeric: true });
-  const morosos = (mor.data || []).slice().sort(byDepto);
+  BOARD_MOROSOS = (mor.data || []).slice().sort(byDepto);
+  const prevType = document.getElementById('boardMorosoType')?.value || '';
   const c = (cuota.data || [])[0];
   const chips = list => list.map(d => `<span class="badge ${d.completo ? 'badge-approved' : 'badge-pending'}" style="margin:0 6px 6px 0">${escH(d.depto)}</span>`).join('');
   let html = '';
@@ -198,11 +206,29 @@ async function renderResidentBoard() {
         ${part.length ? `<div style="font-size:12px;margin:10px 0 6px">Con abono parcial (${part.length})</div><div>${chips(part)}</div>` : ''}
       </div></div>`;
   }
-  if (morosos.length) html += `<div class="card" style="margin-top:1.5rem">
-      <div class="card-head"><span class="card-title">Departamentos con adeudo</span></div>
+  if (BOARD_MOROSOS.length) html += `<div class="card" style="margin-top:1.5rem">
+      <div class="card-head"><span class="card-title">Departamentos con adeudo — Total <span id="boardMorosoTotal"></span></span>
+        <select id="boardMorosoType" aria-label="Filtrar por tipo" style="padding:5px 10px;border:1px solid var(--c-border);border-radius:var(--r-sm);font-size:13px" onchange="renderBoardMorosos()"><option value="">Todos los tipos</option><option value="Adeudo">Adeudo</option><option value="Multa">Multa</option></select></div>
       <div class="tbl-wrap"><table>
         <thead><tr><th tabindex="0">Depto</th><th tabindex="0">Adeudo total</th><th tabindex="0">Detalle</th></tr></thead>
-        <tbody>${morosos.map(m => `<tr><td><strong>${escH(m.depto)}</strong></td><td>${fmt(m.total)}</td><td style="min-width:220px;white-space:normal">${adeudoDetailHTML(m.detalle)}</td></tr>`).join('')}</tbody>
+        <tbody id="boardMorosoRows"></tbody>
       </table></div></div>`;
   area.innerHTML = html;
+  if (BOARD_MOROSOS.length) {
+    document.getElementById('boardMorosoType').value = prevType;
+    renderBoardMorosos();
+  }
+}
+
+/* Tabla y suma total del panel, según el tipo elegido. */
+function renderBoardMorosos() {
+  const type = document.getElementById('boardMorosoType').value;
+  const rows = BOARD_MOROSOS
+    .map(m => ({ depto: m.depto, items: m.detalle.filter(i => !type || i.tipo === type) }))
+    .filter(m => m.items.length)
+    .map(m => ({ ...m, total: m.items.reduce((s, i) => s + Number(i.monto), 0) }));
+  document.getElementById('boardMorosoTotal').textContent = fmt(rows.reduce((s, m) => s + m.total, 0));
+  document.getElementById('boardMorosoRows').innerHTML = rows.map(m => `<tr><td><strong>${escH(m.depto)}</strong></td><td>${fmt(m.total)}</td>
+    <td style="min-width:220px;white-space:normal">${adeudoDetailHTML(m.items)}</td></tr>`).join('')
+    || '<tr><td colspan="3" style="text-align:center;color:var(--mist);padding:1.5rem">Sin adeudos de este tipo</td></tr>';
 }
