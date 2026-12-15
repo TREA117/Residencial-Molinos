@@ -1,7 +1,7 @@
 /* ================================================================
    Real Molinos 3 — Morosos y cuota extraordinaria
-   Administración decide qué deptos se publican. Los residentes solo
-   reciben depto y total (fn_morosos_publicos), nunca nombres ni notas.
+   Toda multa, adeudo o monto capturado se publica directo. Los residentes
+   solo reciben depto y total (fn_morosos_publicos), nunca nombres ni notas.
    ================================================================ */
 let MOROSOS = [];
 
@@ -44,13 +44,11 @@ function renderMorososTable() {
       <td>${fmt(manual)}</td><td>${fmt(charges)}</td>
       <td style="font-weight:600">${fmt(manual + charges)}</td>
       <td style="max-width:220px;white-space:normal">${escH(m?.nota || '—')}</td>
-      <td><span class="badge ${m?.publicado ? 'badge-rejected' : 'badge-pending'}">${m?.publicado ? 'Publicado' : 'No publicado'}</span></td>
       <td style="display:flex;gap:6px" data-depto="${escH(d)}">
-        <button class="btn btn-sm ${m?.publicado ? 'btn-secondary' : 'btn-gold'}" onclick="publishMoroso(this.parentNode.dataset.depto, ${!m?.publicado})">${m?.publicado ? 'Dejar de publicar' : 'Publicar'}</button>
         <button class="btn btn-secondary btn-sm" onclick="editMoroso(this.parentNode.dataset.depto)">Editar</button>
         ${m ? '<button class="btn btn-danger btn-sm" onclick="deleteMoroso(this.parentNode.dataset.depto)">Eliminar</button>' : ''}
       </td></tr>`;
-  }).join('') || '<tr><td colspan="7" style="text-align:center;color:var(--mist);padding:1.5rem">Sin departamentos con adeudo</td></tr>';
+  }).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--mist);padding:1.5rem">Sin departamentos con adeudo</td></tr>';
 }
 
 function editMoroso(depto) {
@@ -84,19 +82,11 @@ async function saveMoroso() {
   if (!depto) { showToast('Selecciona el departamento', 'error'); return; }
   if (!(monto >= 0)) { showToast('El monto no es válido', 'error'); return; }
   if (monto + deptoPendingCharges(depto) <= 0) { showToast('Escribe el monto que debe', 'error'); return; }
-  const published = MOROSOS.find(m => m.depto === depto)?.publicado;
   if (!await upsertMoroso({ depto, monto, nota: document.getElementById('morosoNota').value.trim() || null })) return;
   fillDeptoSelect('morosoDepto');
   onMorosoDeptoChange();
   await renderMorosos();
-  showToast(published ? `Depto ${depto} actualizado ✓` : `Depto ${depto} guardado. Usa "Publicar" para que lo vean los residentes.`);
-}
-
-async function publishMoroso(depto, publicado) {
-  if (publicado && !confirm(`¿Publicar el adeudo del depto ${depto}? Lo verán todos los residentes.`)) return;
-  if (!await upsertMoroso({ depto, publicado })) return;
-  await renderMorosos();
-  showToast(publicado ? `Depto ${depto} publicado` : `Depto ${depto} ya no se muestra`);
+  showToast(`Depto ${depto} guardado ✓ Ya lo ven los residentes`);
 }
 
 async function deleteMoroso(depto) {
