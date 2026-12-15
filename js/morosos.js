@@ -139,15 +139,14 @@ function renderCuotaAdmin(c) {
     ${cuotaDebtorsHTML(c)}`;
 }
 
-/* Solo los deptos que deben: sin aporte o con abono parcial. */
+/* Solo los deptos que deben: sin aporte o con abono parcial (con lo que falta). */
 function cuotaDebtorsHTML(c) {
-  return `<div style="margin-bottom:8px"><strong>${c.deptos.length}</strong> departamentos deben — Total por cobrar <strong>${fmt(c.deptos.reduce((s, d) => s + Number(d.falta), 0))}</strong></div>
-    <div class="tbl-wrap" style="max-height:420px;overflow:auto"><table>
-      <thead><tr><th tabindex="0">Depto</th><th tabindex="0">Debe</th><th tabindex="0">Estado</th></tr></thead>
-      <tbody>${c.deptos.map(d => `<tr><td><strong>${escH(d.depto)}</strong></td><td>${fmt(d.falta)}</td>
-        <td><span class="badge ${d.abono ? 'badge-pending' : 'badge-rejected'}">${d.abono ? 'Abonó una parte' : 'Sin aporte'}</span></td></tr>`).join('')
-        || '<tr><td colspan="3" style="text-align:center;color:var(--mist);padding:1.5rem">Todos los departamentos ya aportaron ✓</td></tr>'}</tbody>
-    </table></div>`;
+  if (!c.deptos.length) return 'Todos los departamentos ya aportaron ✓';
+  const none = c.deptos.filter(d => !d.abono), part = c.deptos.filter(d => d.abono);
+  const chips = (list, cls, text) => `<div>${list.map(d => `<span class="badge ${cls}" style="margin:0 6px 6px 0">${escH(text(d))}</span>`).join('')}</div>`;
+  return `<div style="margin-bottom:12px">Total por cobrar <strong>${fmt(c.deptos.reduce((s, d) => s + Number(d.falta), 0))}</strong></div>
+    ${none.length ? `<div style="font-size:12px;margin-bottom:6px">Sin aporte (${none.length}) — deben ${fmt(c.monto)} cada uno</div>${chips(none, 'badge-rejected', d => d.depto)}` : ''}
+    ${part.length ? `<div style="font-size:12px;margin:10px 0 6px">Abonaron una parte (${part.length}) — lo que les falta</div>${chips(part, 'badge-pending', d => `${d.depto} · ${fmt(d.falta)}`)}` : ''}`;
 }
 
 async function activateCuota() {
