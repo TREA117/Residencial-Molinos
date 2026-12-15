@@ -442,14 +442,15 @@
 
       <!-- ── MOROSOS Y CUOTA EXTRAORDINARIA (admin) ─── -->
       <div id="pageMorosos" class="page">
-        <div class="page-header"><div class="page-title">Morosos y cuota extraordinaria</div><div class="page-sub">Todos los residentes ven estos adeudos en "Mis pagos" (solo depto y total)</div></div>
+        <div class="page-header"><div class="page-title">Morosos y cuota extraordinaria</div><div class="page-sub">Todos los residentes ven estos adeudos en "Mis pagos" (depto, total, tipo y comentario, sin nombres)</div></div>
         <div class="card" style="margin-bottom:1rem">
           <div class="card-head"><span class="card-title">Agregar o actualizar moroso</span></div>
           <div class="card-body">
             <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px">
               <div class="field"><label for="morosoDepto">Departamento</label><select id="morosoDepto" onchange="onMorosoDeptoChange()"></select></div>
               <div class="field"><label for="morosoMonto">Monto que debe ($)</label><input type="number" id="morosoMonto" min="0" step="0.01"></div>
-              <div class="field"><label for="morosoNota">Nota interna (opcional)</label><input type="text" id="morosoNota" placeholder="Solo la ve administración"></div>
+              <div class="field"><label for="morosoTipo">Tipo</label><select id="morosoTipo"><option>Adeudo</option><option>Multa</option></select></div>
+              <div class="field"><label for="morosoNota">Comentario</label><input type="text" id="morosoNota" placeholder="Lo ven todos los residentes"></div>
             </div>
             <div class="field-hint" id="morosoHint" style="margin-bottom:12px">Las multas y adeudos pendientes del departamento se suman solos.</div>
             <button class="btn btn-gold btn-sm" onclick="saveMoroso()">Guardar</button>
@@ -458,7 +459,7 @@
         <div class="card" style="margin-bottom:1rem">
           <div class="card-head"><span class="card-title">Departamentos con adeudo</span></div>
           <div class="tbl-wrap"><table>
-            <thead><tr><th tabindex="0">Depto</th><th tabindex="0">Capturado</th><th tabindex="0">Multas y adeudos</th><th tabindex="0">Total</th><th tabindex="0">Nota</th><th class="no-sort">Acciones</th></tr></thead>
+            <thead><tr><th tabindex="0">Depto</th><th tabindex="0">Capturado</th><th tabindex="0">Multas y adeudos</th><th tabindex="0">Total</th><th tabindex="0">Detalle</th><th class="no-sort">Acciones</th></tr></thead>
             <tbody id="tblMorosos"></tbody>
           </table></div>
         </div>
@@ -776,7 +777,7 @@
         <div class="field"><label for="fineAmount">Monto ($)</label><input type="number" id="fineAmount" min="1" step="0.01"></div>
         <div class="field"><label for="fineMonth">Mes que aplica</label><select id="fineMonth"></select></div>
       </div>
-      <div class="field"><label for="fineDescription">Descripción</label><input type="text" id="fineDescription" placeholder="Ej. Ruidos nocturnos, cuota pendiente..."></div>
+      <div class="field"><label for="fineDescription">Descripción</label><input type="text" id="fineDescription" placeholder="Ej. Ruidos nocturnos, cuota pendiente..."><div class="field-hint">En multas y adeudos, todos los residentes ven este texto. No escribas nombres.</div></div>
     </div>
     <div class="modal-foot">
       <button class="btn btn-secondary" onclick="closeModal('modalAddFine')">Cancelar</button>
@@ -803,6 +804,6 @@
 <script src="js/auth.js?v=20261215c"></script>
 <script src="js/app.js?v=20261215e"></script>
 <script src="js/admin.js?v=20261215f"></script>
-<script src="js/morosos.js?v=20261215g"></script>
+<script src="js/morosos.js?v=20261215h"></script>
 </body>
 </html>

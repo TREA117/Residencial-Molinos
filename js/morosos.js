@@ -1,15 +1,22 @@
 /* ================================================================
    Real Molinos 3 — Morosos y cuota extraordinaria
    Toda multa, adeudo o monto capturado se publica directo. Los residentes
-   solo reciben depto y total (fn_morosos_publicos), nunca nombres ni notas.
+   ven depto, total, tipo y comentario (fn_morosos_publicos), nunca nombres.
    ================================================================ */
 let MOROSOS = [];
 
 /* Multas y adeudos pendientes de un depto (cargos, no comprobantes). */
+function deptoCharges(depto) {
+  return DB.payments.filter(p => p.depto === depto && p.status === 'pending' && (p.category === 'Multa' || p.category === 'Adeudo') && isFineChargeRecord(p));
+}
 function deptoPendingCharges(depto) {
-  return DB.payments
-    .filter(p => p.depto === depto && p.status === 'pending' && (p.category === 'Multa' || p.category === 'Adeudo') && isFineChargeRecord(p))
-    .reduce((s, p) => s + Number(p.amount || 0), 0);
+  return deptoCharges(depto).reduce((s, p) => s + Number(p.amount || 0), 0);
+}
+
+/* Una línea por adeudo: tipo, comentario, mes y monto. */
+function adeudoDetailHTML(items) {
+  return items.map(i => `<div style="margin:3px 0"><span class="badge ${i.tipo === 'Multa' ? 'badge-rejected' : 'badge-pending'}">${escH(i.tipo)}</span>
+    ${escH(i.comentario || 'Sin comentario')}${i.mes ? ` · ${escH(i.mes)}` : ''} · ${fmt(i.monto)}</div>`).join('');
 }
 
 /* ── ADMINISTRACIÓN ─────────────────────────────────────────── */
@@ -33,20 +40,24 @@ async function renderMorosos() {
 
 function renderMorososTable() {
   const deptos = [...new Set([
-    ...MOROSOS.map(m => m.depto),
+    ...MOROSOS.filter(m => Number(m.monto) > 0).map(m => m.depto),
     ...DB.payments.filter(p => p.depto && deptoPendingCharges(p.depto) > 0).map(p => p.depto),
   ])].sort((a, b) => a.localeCompare(b, 'es', { numeric: true }));
   document.getElementById('tblMorosos').innerHTML = deptos.map(d => {
     const m = MOROSOS.find(x => x.depto === d);
     const charges = deptoPendingCharges(d), manual = Number(m?.monto || 0);
+    const items = [
+      ...(manual > 0 ? [{ tipo: m.tipo, comentario: m.nota, monto: manual }] : []),
+      ...deptoCharges(d).map(p => ({ tipo: p.category, comentario: p.description, mes: p.month, monto: p.amount })),
+    ];
     return `<tr>
       <td><strong>${escH(d)}</strong></td>
       <td>${fmt(manual)}</td><td>${fmt(charges)}</td>
       <td style="font-weight:600">${fmt(manual + charges)}</td>
-      <td style="max-width:220px;white-space:normal">${escH(m?.nota || '—')}</td>
+      <td style="min-width:240px;white-space:normal">${adeudoDetailHTML(items)}</td>
       <td style="display:flex;gap:6px" data-depto="${escH(d)}">
         <button class="btn btn-secondary btn-sm" onclick="editMoroso(this.parentNode.dataset.depto)">Editar</button>
-        ${m ? '<button class="btn btn-danger btn-sm" onclick="deleteMoroso(this.parentNode.dataset.depto)">Eliminar</button>' : ''}
+        ${manual > 0 ? '<button class="btn btn-danger btn-sm" onclick="deleteMoroso(this.parentNode.dataset.depto)">Eliminar</button>' : ''}
       </td></tr>`;
   }).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--mist);padding:1.5rem">Sin departamentos con adeudo</td></tr>';
 }
@@ -62,6 +73,7 @@ function onMorosoDeptoChange() {
   const m = MOROSOS.find(x => x.depto === depto);
   document.getElementById('morosoMonto').value = m ? Number(m.monto) : '';
   document.getElementById('morosoNota').value  = m?.nota || '';
+  document.getElementById('morosoTipo').value  = m?.tipo || 'Adeudo';
   const charges = depto ? deptoPendingCharges(depto) : 0;
   document.getElementById('morosoHint').textContent = charges
     ? `Tiene ${fmt(charges)} en multas y adeudos, que se suman solos. Captura aquí solo lo demás.`
@@ -81,8 +93,8 @@ async function saveMoroso() {
   const monto = parseFloat(document.getElementById('morosoMonto').value || '0');
   if (!depto) { showToast('Selecciona el departamento', 'error'); return; }
   if (!(monto >= 0)) { showToast('El monto no es válido', 'error'); return; }
-  if (monto + deptoPendingCharges(depto) <= 0) { showToast('Escribe el monto que debe', 'error'); return; }
-  if (!await upsertMoroso({ depto, monto, nota: document.getElementById('morosoNota').value.trim() || null })) return;
+  if (monto <= 0) { showToast('Escribe el monto que debe', 'error'); return; }
+  if (!await upsertMoroso({ depto, monto, tipo: document.getElementById('morosoTipo').value, nota: document.getElementById('morosoNota').value.trim() || null })) return;
   fillDeptoSelect('morosoDepto');
   onMorosoDeptoChange();
   await renderMorosos();
@@ -90,7 +102,7 @@ async function saveMoroso() {
 }
 
 async function deleteMoroso(depto) {
-  if (!confirm(`¿Eliminar el registro de ${depto}? Sus multas y adeudos no se borran.`)) return;
+  if (!confirm(`¿Eliminar el monto capturado de ${depto}? Lo cargado en Multas / Adeudos no se borra.`)) return;
   const { error } = await window.SUPABASE.client().from('morosos').delete().eq('depto', depto);
   if (error) { showToast('Error al eliminar: ' + error.message, 'error'); return; }
   await renderMorosos();
@@ -189,8 +201,8 @@ async function renderResidentBoard() {
   if (morosos.length) html += `<div class="card" style="margin-top:1.5rem">
       <div class="card-head"><span class="card-title">Departamentos con adeudo</span></div>
       <div class="tbl-wrap"><table>
-        <thead><tr><th tabindex="0">Depto</th><th tabindex="0">Adeudo total</th></tr></thead>
-        <tbody>${morosos.map(m => `<tr><td><strong>${escH(m.depto)}</strong></td><td>${fmt(m.total)}</td></tr>`).join('')}</tbody>
+        <thead><tr><th tabindex="0">Depto</th><th tabindex="0">Adeudo total</th><th tabindex="0">Detalle</th></tr></thead>
+        <tbody>${morosos.map(m => `<tr><td><strong>${escH(m.depto)}</strong></td><td>${fmt(m.total)}</td><td style="min-width:220px;white-space:normal">${adeudoDetailHTML(m.detalle)}</td></tr>`).join('')}</tbody>
       </table></div></div>`;
   area.innerHTML = html;
 }
