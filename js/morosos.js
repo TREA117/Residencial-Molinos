@@ -183,7 +183,7 @@ async function renderCuotaMissing() {
   area.innerHTML = `<div class="card" style="margin-bottom:1.5rem">
     <div class="card-head"><span class="card-title">Sin aporte a la cuota: ${escH(c.nombre)} <span class="badge badge-rejected">${missing.length}</span></span>
       <button class="btn btn-secondary btn-sm" onclick="goTo('morosos')">Ver cuota</button></div>
-    <div class="card-body">${missing.map(d => `<span class="badge badge-rejected" style="margin:0 6px 6px 0">${d}</span>`).join('') || 'Todos los departamentos ya aportaron ✓'}</div>
+    <div class="card-body">${missing.map(d => `<span class="badge badge-rejected" style="margin:0 6px 6px 0">${escH(d)}</span>`).join('') || 'Todos los departamentos ya aportaron ✓'}</div>
   </div>`;
 }
 
