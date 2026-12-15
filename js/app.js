@@ -200,7 +200,7 @@ function renderMyPayments() {
     );
     notifEl.innerHTML = myNotifs.map(n => `
       <div class="alert alert-error" style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px">
-        <span>🔔 ${n.message}</span>
+        <span>🔔 ${escH(n.message)}</span>
         <button class="btn btn-secondary btn-sm" onclick="markNotificationRead(${n.id})">Marcar como leído</button>
       </div>`).join('');
   }
@@ -221,7 +221,7 @@ function renderMyPayments() {
         <td>${fmtDate(p.sentDate||p.sent_date)}</td>
         <td><span class="badge ${p.status==='approved'?'badge-approved':p.status==='pending'?'badge-pending':'badge-rejected'}">${p.status==='approved'?'Aprobado':p.status==='pending'?'En revisión':'Rechazado'}</span></td>
         <td>${(p.receiptNum||p.receipt_num)
-          ? `<button class="btn btn-secondary btn-sm"${(p.receiptUrl||p.receipt_url)?'':' style="opacity:0.4"'} onclick="showReceipt(${p.id})">${p.receiptNum||p.receipt_num}</button>`
+          ? `<button class="btn btn-secondary btn-sm"${(p.receiptUrl||p.receipt_url)?'':' style="opacity:0.4"'} onclick="showReceipt(${p.id})">${escH(p.receiptNum||p.receipt_num)}</button>`
           : '—'}</td>
       </tr>`).join('') ||
       '<tr><td colspan="6" style="text-align:center;color:var(--mist);padding:1.5rem">Sin pagos registrados</td></tr>';
@@ -629,15 +629,15 @@ function buildReceiptHTML(p) {
             <div class="receipt-logo">Real Molinos 3</div>
             <div style="font-size:10px;color:var(--mist)">Privada</div>
           </div>
-          <div class="receipt-num"><strong style="color:var(--navy)">${recNum}</strong><br>${fmtDate(approvedDate)}</div>
+          <div class="receipt-num"><strong style="color:var(--navy)">${_esc(recNum)}</strong><br>${fmtDate(approvedDate)}</div>
         </div>
-        <div class="receipt-row"><span class="key">Residente</span><span>${resName}</span></div>
-        <div class="receipt-row"><span class="key">Departamento</span><span>${p.depto||'—'}</span></div>
+        <div class="receipt-row"><span class="key">Residente</span><span>${_esc(resName)}</span></div>
+        <div class="receipt-row"><span class="key">Departamento</span><span>${_esc(p.depto||'—')}</span></div>
         <div class="receipt-row"><span class="key">Concepto</span><span>${concept}</span></div>
-        ${p.category !== 'Extraordinaria' ? `<div class="receipt-row"><span class="key">Período</span><span>${paymentMonthsText(p)}</span></div>` : ''}
+        ${p.category !== 'Extraordinaria' ? `<div class="receipt-row"><span class="key">Período</span><span>${_esc(paymentMonthsText(p))}</span></div>` : ''}
         <div class="receipt-row"><span class="key">Fecha de pago</span><span>${p.paymentDate||p.payment_date ? fmtDate(p.paymentDate||p.payment_date) : fmtDate(approvedDate)}</span></div>
         <div class="receipt-row"><span class="key">Fecha aprobación</span><span>${fmtDate(approvedDate)}</span></div>
-        <div class="receipt-row"><span class="key">Referencia</span><span>${recNum}</span></div>
+        <div class="receipt-row"><span class="key">Referencia</span><span>${_esc(recNum)}</span></div>
         <div class="receipt-total"><span>Total pagado</span><span>${fmt(p.amount)}</span></div>
         <div class="receipt-sig">
           <div class="sig-box"><img src="assets/firma-administracion.png" alt="Firma de administración" class="sig-img" onerror="this.style.display='none'"></div>

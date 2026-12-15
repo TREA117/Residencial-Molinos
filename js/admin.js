@@ -135,7 +135,7 @@ function renderDashboard() {
   all.sort((a,b)=>new Date(b.date)-new Date(a.date));
   const ra = document.getElementById('recentActivity');
   if (ra) ra.innerHTML = all.slice(0,8).map(r=>`<tr>
-    <td>${fmtDate(r.date)}</td><td>${r.desc}</td>
+    <td>${fmtDate(r.date)}</td><td>${escH(r.desc)}</td>
     <td><span class="badge ${r.type==='income'?'badge-income':r.type==='expense'?'badge-expense':'badge-pending'}">${r.type==='income'?'Ingreso':r.type==='expense'?'Egreso':'Pago'}</span></td>
     <td style="font-weight:500;color:${r.type==='income'?'var(--navy)':r.type==='payment'?'var(--slate)':'var(--c-red)'}">${r.type==='income'?'+':r.type==='payment'?'':'−'}${fmt(r.amount)}</td>
     <td><span class="badge ${r.status==='approved'?'badge-approved':r.status==='pending'?'badge-pending':'badge-rejected'}">${r.status==='approved'?'Aprobado':r.status==='pending'?'Pendiente':'Rechazado'}</span></td>
@@ -219,17 +219,17 @@ function renderResidents() {
   if (pb) pb.textContent = pending.length;
 
   document.getElementById('tblPendingResidents').innerHTML = pending.map(r=>`<tr>
-    <td style="font-weight:500">${r.name}</td><td><strong>${r.depto||'—'}</strong></td>
-    <td>${r.email||'—'}</td><td>${r.phone||'—'}</td><td>${r.createdAt||r.created_at?fmtDate(r.createdAt||r.created_at):'—'}</td>
+    <td style="font-weight:500">${escH(r.name)}</td><td><strong>${escH(r.depto||'—')}</strong></td>
+    <td>${escH(r.email||'—')}</td><td>${escH(r.phone||'—')}</td><td>${r.createdAt||r.created_at?fmtDate(r.createdAt||r.created_at):'—'}</td>
     <td style="display:flex;gap:6px">
       <button class="btn btn-success btn-sm" onclick="approveResident('${r.id}')">✓ Autorizar</button>
       <button class="btn btn-danger btn-sm"  onclick="rejectResident('${r.id}')">✕ Rechazar</button>
     </td></tr>`).join('')||'<tr><td colspan="6" style="text-align:center;color:var(--mist);padding:1.5rem">Sin solicitudes pendientes ✓</td></tr>';
 
   document.getElementById('tblAllResidents').innerHTML = all.map(r=>`<tr>
-    <td style="font-weight:500">${r.name}</td><td><strong>${r.depto||'—'}</strong></td>
+    <td style="font-weight:500">${escH(r.name)}</td><td><strong>${escH(r.depto||'—')}</strong></td>
     <td><span class="badge ${r.status==='approved'?'badge-approved':r.status==='pending'?'badge-pending':'badge-rejected'}">${r.status==='approved'?'Autorizado':r.status==='pending'?'Pendiente':'Rechazado'}</span></td>
-    <td>${r.email||'—'}</td><td>${r.phone||'—'}</td>
+    <td>${escH(r.email||'—')}</td><td>${escH(r.phone||'—')}</td>
     <td style="display:flex;gap:6px">
       <button class="btn btn-secondary btn-sm" onclick="editResidentModal('${r.id}')">Editar</button>
       <button class="btn btn-danger btn-sm"    onclick="deleteResident('${r.id}')">Eliminar</button>
@@ -386,8 +386,8 @@ function renderPayments() {
   }
 
   document.getElementById('tblPendingPayments').innerHTML = pending.map(p=>`<tr>
-    <td style="font-weight:500">${p.residentName||p.resident_name||'—'}</td>
-    <td><strong>${p.depto||'—'}</strong></td><td>${paymentPeriodLabel(p)}</td>
+    <td style="font-weight:500">${escH(p.residentName||p.resident_name||'—')}</td>
+    <td><strong>${escH(p.depto||'—')}</strong></td><td>${escH(paymentPeriodLabel(p))}</td>
     <td>${fmt(p.amount)}</td>
     <td>${p.paymentDate||p.payment_date?fmtDate(p.paymentDate||p.payment_date):'—'}</td>
     <td>${fmtDate(p.sentDate||p.sent_date)}</td>
@@ -399,10 +399,10 @@ function renderPayments() {
     </td></tr>`).join('')||'<tr><td colspan="8" style="text-align:center;color:var(--mist);padding:1.5rem">Sin comprobantes pendientes ✓</td></tr>';
 
   document.getElementById('tblAllPayments').innerHTML = all.map(p=>`<tr>
-    <td>${p.residentName||p.resident_name||'—'}</td><td>${p.depto||'—'}</td>
-    <td>${paymentPeriodLabel(p)}</td><td>${fmt(p.amount)}</td>
+    <td>${escH(p.residentName||p.resident_name||'—')}</td><td>${escH(p.depto||'—')}</td>
+    <td>${escH(paymentPeriodLabel(p))}</td><td>${fmt(p.amount)}</td>
     <td><span class="badge ${p.status==='approved'?'badge-approved':p.status==='pending'?'badge-pending':'badge-rejected'}">${p.status==='approved'?'Aprobado':p.status==='pending'?'Pendiente':'Rechazado'}</span></td>
-    <td>${(p.receiptNum||p.receipt_num)?`<button class="btn btn-secondary btn-sm" onclick="showReceipt(${p.id})">${p.receiptNum||p.receipt_num}</button>`:'—'}</td>
+    <td>${(p.receiptNum||p.receipt_num)?`<button class="btn btn-secondary btn-sm" onclick="showReceipt(${p.id})">${escH(p.receiptNum||p.receipt_num)}</button>`:'—'}</td>
     <td><button class="btn btn-danger btn-sm" onclick="deletePayment(${p.id})">🗑 Eliminar</button></td>
   </tr>`).join('');
   updatePendingCounts();
@@ -794,14 +794,14 @@ async function viewVoucher(id) {
   document.getElementById('voucherBody').innerHTML = `
     <div style="text-align:center;padding:1rem">
       ${imgUrl
-        ?`<img src="${imgUrl}" alt="Comprobante" style="max-width:100%;max-height:400px;border-radius:8px;border:2px solid var(--gold)">`
+        ?`<img src="${escH(imgUrl)}" alt="Comprobante" style="max-width:100%;max-height:400px;border-radius:8px;border:2px solid var(--gold)">`
         :`<div style="background:var(--c-bg);border-radius:var(--r-md);padding:2rem;margin-bottom:1rem">
             <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="var(--mist)" stroke-width="1.5" style="margin:0 auto;display:block"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
             <div style="font-size:13px;color:var(--mist);margin-top:8px">Sin imagen adjunta</div>
            </div>`}
       <div style="margin-top:12px;text-align:left">
-        <div style="font-size:13px;font-weight:600;color:var(--navy)">${p.residentName||p.resident_name||'—'} · Depto ${p.depto||'—'}</div>
-        <div style="font-size:12px;color:var(--mist)">${paymentMonthsText(p)} · ${fmt(p.amount)} · Fecha pago: ${p.paymentDate||p.payment_date?fmtDate(p.paymentDate||p.payment_date):'—'} · Enviado: ${fmtDate(p.sentDate||p.sent_date)}</div>
+        <div style="font-size:13px;font-weight:600;color:var(--navy)">${escH(p.residentName||p.resident_name||'—')} · Depto ${escH(p.depto||'—')}</div>
+        <div style="font-size:12px;color:var(--mist)">${escH(paymentMonthsText(p))} · ${fmt(p.amount)} · Fecha pago: ${p.paymentDate||p.payment_date?fmtDate(p.paymentDate||p.payment_date):'—'} · Enviado: ${fmtDate(p.sentDate||p.sent_date)}</div>
       </div>
     </div>`;
 
@@ -848,9 +848,9 @@ function renderVouchers() {
     </div>
     <div class="folder-grid">
       ${Object.entries(byDepto).sort(([a],[b])=>a.localeCompare(b)).map(([depto,pays])=>`
-        <div class="folder-item" onclick="openDeptoFolder('${depto}')">
+        <div class="folder-item" data-depto="${escH(depto)}" onclick="openDeptoFolder(this.dataset.depto)">
           <div class="folder-icon">📁</div>
-          <div class="folder-name">Depto ${depto}</div>
+          <div class="folder-name">Depto ${escH(depto)}</div>
           <div class="folder-count">${pays.length} archivo${pays.length!==1?'s':''}</div>
         </div>`).join('')}
     </div>`;
@@ -870,13 +870,13 @@ function openDeptoFolder(depto) {
           const recName  = p.receiptNum||p.receipt_num ? (p.receiptNum||p.receipt_num) : '—';
           const compName = recName!=='—' ? recName+'-C' : '—';
           return `<tr>
-            <td><div style="font-size:12px;font-family:monospace">${recName}</div><div style="font-size:11px;color:var(--mist)">${compName}</div></td>
-            <td>${paymentMonthsText(p)}</td><td>${fmt(p.amount)}</td>
+            <td><div style="font-size:12px;font-family:monospace">${escH(recName)}</div><div style="font-size:11px;color:var(--mist)">${escH(compName)}</div></td>
+            <td>${escH(paymentMonthsText(p))}</td><td>${fmt(p.amount)}</td>
             <td><span class="badge ${p.status==='approved'?'badge-approved':p.status==='pending'?'badge-pending':'badge-rejected'}">${p.status==='approved'?'Aprobado':p.status==='pending'?'Pendiente':'Rechazado'}</span></td>
             <td style="display:flex;gap:4px">
               ${p.voucherUrl||p.voucher_url?`<button class="btn btn-secondary btn-sm" onclick="viewVoucher(${p.id})">Ver</button>`:''}
               ${p.receiptNum||p.receipt_num?`<button class="btn btn-gold btn-sm" onclick="showReceipt(${p.id})">Recibo</button>`:''}
-              <button class="btn btn-danger btn-sm" onclick="deletePayment(${p.id},'${depto}')">🗑</button>
+              <button class="btn btn-danger btn-sm" data-depto="${escH(depto)}" onclick="deletePayment(${p.id},this.dataset.depto)">🗑</button>
             </td>
           </tr>`;
         }).join('')||'<tr><td colspan="5" style="text-align:center;color:var(--mist);padding:1rem">Sin archivos</td></tr>'}
@@ -937,7 +937,9 @@ async function downloadBackup() {
 
       if (voucherUrl) {
         try {
-          const blob = await (await fetch(await signedFileUrl(voucherUrl))).blob();
+          const fileUrl = await signedFileUrl(voucherUrl);
+          if (!fileUrl) throw new Error('Enlace no válido');
+          const blob = await (await fetch(fileUrl)).blob();
           deptoFolder.file(`${recNum}-comprobante.${extFromUrl(voucherUrl,'jpg')}`, blob);
         } catch(e) { console.warn('No se pudo descargar comprobante para el ZIP', p.id, e); }
       }
@@ -989,10 +991,10 @@ async function renderFinances() {
     const proveedor = p.provider || (isResident ? (p.residentName||p.resident_name||'—') : '—');
     const ref  = p.reference || p.receiptNum || p.receipt_num || '—';
     return `<tr>
-    <td>${fmtDate(txDate(p))}</td><td>${proveedor}</td><td>${concepto}</td>
+    <td>${fmtDate(txDate(p))}</td><td>${escH(proveedor)}</td><td>${escH(concepto)}</td>
     <td><span class="badge ${p.type==='income'?'badge-income':'badge-expense'}">${p.type==='income'?'Ingreso':'Egreso'}</span></td>
     <td style="font-weight:500;color:${p.type==='income'?'var(--navy)':'var(--c-red)'}">${p.type==='income'?'+':'−'}${fmt(p.amount)}</td>
-    <td style="color:var(--mist)">${ref}</td>
+    <td style="color:var(--mist)">${escH(ref)}</td>
     <td style="display:flex;gap:4px">
       <button class="btn btn-secondary btn-sm" onclick="editTransactionModal(${p.id})">Editar</button>
       <button class="btn btn-danger btn-sm" onclick="deletePayment(${p.id})">Eliminar</button>
@@ -1253,7 +1255,7 @@ async function renderReports() {
   const tbody = document.getElementById('tblReport');
   if (!tbody) return;
   tbody.innerHTML = rows.map(r=>`<tr>
-      <td><strong>${r.depto||'—'}</strong></td><td>${r.name}</td><td>${fmt(r.fee||DB.settings?.defaultFee||400)}</td>
+      <td><strong>${escH(r.depto||'—')}</strong></td><td>${escH(r.name)}</td><td>${fmt(r.fee||DB.settings?.defaultFee||400)}</td>
       <td><span class="badge ${r.has_current?'badge-approved':r.status==='approved'?'badge-pending':'badge-rejected'}">${r.has_current?'Pagado':r.status==='approved'?'Pendiente':'Inactivo'}</span></td>
       <td>${r.latest_date?fmtDate(r.latest_date):'—'}</td>
     </tr>`).join('') || '<tr><td colspan="5" style="text-align:center;color:var(--mist);padding:1.5rem">Sin residentes</td></tr>';

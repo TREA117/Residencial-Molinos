@@ -92,9 +92,13 @@ function periodColumns(fromLabel, toLabel) {
    sigue guardando la URL pública de siempre, así que los registros existentes
    funcionan igual; si no se puede firmar se usa la URL original. */
 async function signedFileUrl(url) {
-  const m = String(url||'').match(/\/object\/public\/(comprobantes|recibos)\/([^?]+)/);
+  // La fila la puede escribir un residente: solo se aceptan archivos de
+  // nuestro propio Storage, nunca una URL externa.
+  const base = new URL(window.SUPABASE.config().url).origin + '/storage/v1/object/public/';
+  const m = String(url||'').startsWith(base) && String(url).slice(base.length).match(/^(comprobantes|recibos)\/([^?]+)/);
+  if (!m) return null;
   const client = window.SUPABASE?.client?.();
-  if (!m || !client) return url;
+  if (!client) return url;
   const { data, error } = await client.storage.from(m[1]).createSignedUrl(decodeURIComponent(m[2]), 3600);
   if (error || !data?.signedUrl) { console.warn('No se pudo firmar el enlace', error); return url; }
   return data.signedUrl;
