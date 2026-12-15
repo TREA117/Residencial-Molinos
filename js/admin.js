@@ -69,8 +69,23 @@ function populateMonthFilter(selectId, ledger, dateFn) {
   });
 }
 
+/* Aviso de pagos dobles de mantenimiento. El servidor lo entrega solo a
+   administración y deja de enviarlo tras 3 días distintos de haberse visto. */
+async function renderDoublePaymentAlerts() {
+  const el = document.getElementById('doublePaymentAlert');
+  const client = window.SUPABASE?.client?.();
+  if (!el || !client) return;
+  const { data, error } = await client.rpc('fn_alertas_pago_doble');
+  if (error) { console.warn('No se pudieron revisar los pagos dobles', error); return; }
+  el.innerHTML = (data||[]).length ? `<div class="alert alert-gold">
+    <strong>Posibles pagos dobles de mantenimiento</strong>
+    ${data.map(a => `<div>Depto ${escH(a.depto)} · ${escH(a.mes)}: ${a.pagos} pagos, ${fmt(a.total)} en total</div>`).join('')}
+    <div style="margin-top:4px">Si son correctos no hagas nada: este aviso desaparece solo.</div>
+  </div>` : '';
+}
+
 function renderDashboard() {
-  checkAndApplyLateFees().catch(e => console.warn('late-fee check', e));
+  renderDoublePaymentAlerts();
   const month = document.getElementById('dashMonth')?.value || '';
   const hasFilter = !!month;
 
@@ -406,15 +421,14 @@ function openCashPaymentModal() {
   document.getElementById('cashNotes').value  = '';
   document.getElementById('cashType').value   = 'Mantenimiento';
   document.getElementById('cashFineSection')?.classList.add('hidden');
-  document.getElementById('cashFullYear').checked = false;
-  document.getElementById('cashFullYearField')?.classList.remove('hidden');
+  document.getElementById('cashMonthToField')?.classList.remove('hidden');
   // Restablecer visibilidad del campo "Mes de pago" — se oculta cuando el
   // tipo es Extraordinaria (ver onCashTypeChange) y aquí siempre se reabre
   // el modal con el tipo por defecto (Mantenimiento).
   document.getElementById('cashMonthField')?.classList.remove('hidden');
   const cashMonthGrid = document.getElementById('cashMonthAmountGrid');
   if (cashMonthGrid) cashMonthGrid.style.gridTemplateColumns = '1fr 1fr';
-  onCashFullYearChange();
+  _populateCashMonthOptions();
   openModal('modalCashPayment');
 }
 
@@ -423,26 +437,19 @@ function _populateCashMonthOptions() {
   const mSel = document.getElementById('cashMonth');
   const now = new Date();
   const opts = [];
-  for (let i = 0; i < 13; i++) {
+  // 3 meses hacia adelante (pagos por adelantado) y 12 hacia atrás
+  for (let i = -3; i < 13; i++) {
     const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
     const label = MONTHS[d.getMonth()] + ' ' + d.getFullYear();
     opts.push(`<option value="${label}"${i===0?' selected':''}>${label}</option>`);
   }
   mSel.innerHTML = opts.join('');
-}
-
-function _populateCashYearOptions() {
-  const mSel = document.getElementById('cashMonth');
-  const currentYear = new Date().getFullYear();
-  mSel.innerHTML = [currentYear, currentYear + 1]
-    .map(y => `<option value="${y}"${y===currentYear?' selected':''}>${y}</option>`)
-    .join('');
+  fillMonthToOptions('cashMonthTo', mSel.value);
 }
 
 function onCashTypeChange() {
   const type = document.getElementById('cashType').value;
   const section = document.getElementById('cashFineSection');
-  const fullYearField = document.getElementById('cashFullYearField');
   const monthField = document.getElementById('cashMonthField');
   const monthGrid = document.getElementById('cashMonthAmountGrid');
   const hasLinkedCharge = type === 'Multa' || type === 'Adeudo';
@@ -462,38 +469,13 @@ function onCashTypeChange() {
     section?.classList.add('hidden');
   }
 
-  // El registro de año completo solo aplica a mantenimiento mensual.
-  if (hasLinkedCharge || isExtraordinaria) {
-    fullYearField?.classList.add('hidden');
-    document.getElementById('cashFullYear').checked = false;
-    onCashFullYearChange();
-  } else {
-    fullYearField?.classList.remove('hidden');
-  }
+  // Pagar varios meses de una vez solo aplica a mantenimiento.
+  document.getElementById('cashMonthToField')?.classList.toggle('hidden', type !== 'Mantenimiento');
 
   // Una cuota extraordinaria no se vincula a un mes específico — el pago
   // queda registrado solo con la fecha de pago (#cashDate).
   monthField?.classList.toggle('hidden', isExtraordinaria);
   if (monthGrid) monthGrid.style.gridTemplateColumns = isExtraordinaria ? '1fr' : '1fr 1fr';
-}
-
-function onCashFullYearChange() {
-  const fullYear = document.getElementById('cashFullYear').checked;
-  document.getElementById('cashMonthLabel').textContent = fullYear ? 'Año' : 'Mes de pago';
-  document.getElementById('cashAmountLabel').textContent = 'Monto ($)';
-  if (fullYear) {
-    _populateCashYearOptions();
-  } else {
-    _populateCashMonthOptions();
-  }
-}
-
-function submitCashPayment() {
-  if (document.getElementById('cashFullYear')?.checked) {
-    saveCashPaymentFullYear();
-  } else {
-    saveCashPayment();
-  }
 }
 
 function onCashResidentChange() {
@@ -523,6 +505,7 @@ async function saveCashPayment() {
   // Una cuota extraordinaria no se vincula a un mes específico — el campo
   // está oculto en el formulario (ver onCashTypeChange) y no se exige aquí.
   const month      = isExtraordinaria ? '' : document.getElementById('cashMonth').value;
+  const monthTo    = category === 'Mantenimiento' ? document.getElementById('cashMonthTo').value : '';
   const amount     = parseFloat(document.getElementById('cashAmount').value);
   const payDate    = document.getElementById('cashDate').value;
   const notes      = document.getElementById('cashNotes').value.trim();
@@ -546,9 +529,11 @@ async function saveCashPayment() {
   // de pago en vez de pedirlo en el formulario (nunca se le muestra al
   // usuario ni se usa en el Concepto del recibo, ver buildReceiptHTML).
   const monthValue = isExtraordinaria ? _monthLabelFromDate(payDate) : month;
+  const period = periodColumns(monthValue, monthTo);
+  const monthsText = paymentMonthsText({ month: monthValue, ...period });
   const desc = isExtraordinaria
     ? `${descMap[category]||category} — Depto ${resident.depto}`
-    : `${descMap[category]||category} ${monthValue} — Depto ${resident.depto}`;
+    : `${descMap[category]||category} ${monthsText} — Depto ${resident.depto}`;
   const today = new Date().toISOString().split('T')[0];
 
   const btn = document.querySelector('#modalCashPayment .btn-gold');
@@ -559,7 +544,7 @@ async function saveCashPayment() {
       resident_id: residentId, resident_name: resident.name,
       depto: resident.depto, month: monthValue, amount,
       status: 'approved', type: 'income',
-      description: desc, category,
+      description: desc, category, ...period,
       payment_date: payDate, approved_date: today,
       receipt_num: receiptNum,
       notes: notes || 'Pago en efectivo registrado por administración',
@@ -580,7 +565,7 @@ async function saveCashPayment() {
     try {
       const notifMsg = isExtraordinaria
         ? `Tu pago de ${descMap[category]} fue registrado por administración. Ya puedes descargar tu recibo (${receiptNum}).`
-        : `Tu pago de ${monthValue} fue registrado por administración. Ya puedes descargar tu recibo (${receiptNum}).`;
+        : `Tu pago de ${monthsText} fue registrado por administración. Ya puedes descargar tu recibo (${receiptNum}).`;
       const notifRows = await window.SUPABASE.insert('notifications', {
         user_id: residentId,
         message: notifMsg,
@@ -625,117 +610,6 @@ async function saveCashPayment() {
   }
 }
 
-/* Registra los 12 meses de mantenimiento de un año de una sola vez (p.ej.
-   residentes que pagan el año completo por adelantado) — mismo flujo que
-   saveCashPayment() pero en lote, saltando los meses que ya estén pagados
-   para no duplicarlos. */
-async function saveCashPaymentFullYear() {
-  const MONTHS = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
-  const residentId = document.getElementById('cashResidentId').value;
-  const monthSel   = document.getElementById('cashMonth').value;
-  const monthlyAmount = parseFloat(document.getElementById('cashAmount').value);
-  const payDate    = document.getElementById('cashDate').value;
-  const notes      = document.getElementById('cashNotes').value.trim();
-  if (!residentId || !monthSel || !monthlyAmount || !payDate) {
-    showToast('Completa todos los campos requeridos', 'error'); return;
-  }
-  const resident = DB.residents.find(r => r.id === residentId);
-  if (!resident) { showToast('Residente no encontrado', 'error'); return; }
-
-  const year = monthSel;
-  const today = new Date().toISOString().split('T')[0];
-
-  // Un pago de año completo ya registrado es UNA fila llamada "Año completo
-  // {year}" (covers_full_year=true) — nunca coincide con "{mes} {year}", así
-  // que el check de meses de abajo no la detectaría. Sin este check, volver a
-  // registrar el año completo insertaría una segunda fila y cobraría doble.
-  const alreadyCoversFullYear = DB.payments.some(p =>
-    (p.resident_id === residentId || p.residentId === residentId) &&
-    p.coversFullYear && Number(p.periodYear) === Number(year)
-  );
-  if (alreadyCoversFullYear) {
-    showToast(`Ese residente ya tiene el año ${year} pagado como registro único`, 'error'); return;
-  }
-
-  const alreadyPaidMonths = new Set(
-    DB.payments.filter(p =>
-      (p.resident_id === residentId || p.residentId === residentId) &&
-      (p.category === 'Mantenimiento' || !p.category) &&
-      p.status === 'approved'
-    ).map(p => p.month)
-  );
-  const monthsToInsert = MONTHS.filter(m => !alreadyPaidMonths.has(`${m} ${year}`));
-  if (!monthsToInsert.length) {
-    showToast(`Ese residente ya tiene los 12 meses de ${year} pagados`, 'error'); return;
-  }
-
-  const btn = document.querySelector('#modalCashPayment .btn-gold');
-  if (btn) { btn.disabled = true; btn.textContent = 'Registrando...'; }
-
-  try {
-    const totalAmount = monthlyAmount * monthsToInsert.length;
-    const newRow = {
-      resident_id: residentId, resident_name: resident.name,
-      depto: resident.depto, month: `Año completo ${year}`, amount: totalAmount,
-      status: 'approved', type: 'income',
-      description: `Cuota mantenimiento año completo ${year} — Depto ${resident.depto}`,
-      category: 'Mantenimiento',
-      payment_date: payDate, approved_date: today,
-      receipt_num: `${year}-ANUAL-${resident.depto}`,
-      covers_full_year: true, period_year: Number(year),
-      notes: notes || `Pago en efectivo (año completo ${year}, ${monthsToInsert.length} mes(es)) registrado por administración`,
-    };
-
-    const rows = await window.SUPABASE.insert('payments', newRow);
-    const insertedRows = Array.isArray(rows) ? rows : [rows];
-    if (!insertedRows.length) throw new Error('Sin respuesta del servidor');
-
-    const insertedPayments = insertedRows.map(row => ({
-      ...row,
-      residentId: row.resident_id, residentName: row.resident_name,
-      receiptNum: row.receipt_num, receiptUrl: null,
-      paymentDate: row.payment_date, approvedDate: row.approved_date,
-      coversFullYear: !!row.covers_full_year, periodYear: row.period_year ?? null,
-      hasVoucher: false,
-    }));
-    DB.payments.push(...insertedPayments);
-
-    try {
-      const notifRows = await window.SUPABASE.insert('notifications', {
-        user_id: residentId,
-        message: `Se registró tu pago de mantenimiento del año ${year} (${monthsToInsert.length} mes(es)) por administración. Ya puedes ver tu recibo.`,
-        is_read: false,
-      });
-      const notifRow = Array.isArray(notifRows) ? notifRows[0] : notifRows;
-      if (notifRow && typeof normalizeNotification === 'function') DB.notifications.push(normalizeNotification(notifRow));
-    } catch(ne) { console.warn('No se pudo crear la notificación', ne); }
-
-    closeModal('modalCashPayment');
-    renderPayments();
-    showToast(`✓ Año ${year} registrado (${monthsToInsert.length} mes(es)) — generando recibo...`);
-
-    for (const p of insertedPayments) {
-      try {
-        const blob = await generateReceiptImageBlob(p);
-        const url  = await uploadReceiptImage(p, blob);
-        if (!url) throw new Error('uploadReceiptImage no devolvió URL');
-        await window.SUPABASE.update('payments', p.id, { receipt_url: url });
-        p.receiptUrl = url; p.receipt_url = url;
-      } catch(ue) {
-        console.error('No se pudo subir el recibo de', p.month, ue);
-      }
-    }
-    if (typeof renderMyPayments === 'function') renderMyPayments();
-    if (typeof renderVouchers === 'function') renderVouchers();
-    showToast(`✓ Recibo del año ${year} generado`);
-  } catch(e) {
-    console.error('Error al registrar el año completo', e);
-    showToast('Error: ' + (e?.message||e), 'error');
-  } finally {
-    if (btn) { btn.disabled = false; btn.textContent = 'Registrar y generar recibo'; }
-  }
-}
-
 async function approvePayment(id) {
   const p = DB.payments.find(p=>p.id===id);
   if (!p) return;
@@ -755,7 +629,7 @@ async function approvePayment(id) {
   // en app.js), no algo elegido por el residente; no mostrarlo en el Concepto.
   const desc = category === 'Extraordinaria'
     ? `${descMap[category]||category} — Depto ${p.depto}`
-    : `${descMap[category]||category} ${p.month} — Depto ${p.depto}`;
+    : `${descMap[category]||category} ${paymentMonthsText(p)} — Depto ${p.depto}`;
 
   try {
     await window.SUPABASE.update('payments', id, {
@@ -913,10 +787,10 @@ async function deletePayment(id, folderDepto) {
   showToast('✓ Comprobante eliminado');
 }
 
-function viewVoucher(id) {
+async function viewVoucher(id) {
   const p = DB.payments.find(p=>p.id===id);
   if (!p) return;
-  const imgUrl = p.voucherUrl||p.voucher_url||null;
+  const imgUrl = await signedFileUrl(p.voucherUrl||p.voucher_url||null);
   document.getElementById('voucherBody').innerHTML = `
     <div style="text-align:center;padding:1rem">
       ${imgUrl
@@ -927,7 +801,7 @@ function viewVoucher(id) {
            </div>`}
       <div style="margin-top:12px;text-align:left">
         <div style="font-size:13px;font-weight:600;color:var(--navy)">${p.residentName||p.resident_name||'—'} · Depto ${p.depto||'—'}</div>
-        <div style="font-size:12px;color:var(--mist)">${p.month||'—'} · ${fmt(p.amount)} · Fecha pago: ${p.paymentDate||p.payment_date?fmtDate(p.paymentDate||p.payment_date):'—'} · Enviado: ${fmtDate(p.sentDate||p.sent_date)}</div>
+        <div style="font-size:12px;color:var(--mist)">${paymentMonthsText(p)} · ${fmt(p.amount)} · Fecha pago: ${p.paymentDate||p.payment_date?fmtDate(p.paymentDate||p.payment_date):'—'} · Enviado: ${fmtDate(p.sentDate||p.sent_date)}</div>
       </div>
     </div>`;
 
@@ -957,16 +831,6 @@ function viewVoucher(id) {
 
 /* ── VOUCHERS BY FOLDER (organized by depto) ───────────────── */
 function renderVouchers() {
-  const today = new Date();
-  const day = today.getDate();
-  const btn = document.getElementById('btnDownloadCleanup');
-  if (btn) {
-    const inWindow = (day >= 10 && day <= 15) || pendingCleanupBlock();
-    btn.disabled = !inWindow;
-    btn.style.opacity = inWindow ? '1' : '0.5';
-    btn.title = inWindow ? '' : 'Solo disponible del día 10 al 15 del mes';
-  }
-
   const area = document.getElementById('vouchersArea');
   if (!area) return;
 
@@ -980,7 +844,7 @@ function renderVouchers() {
 
   area.innerHTML = `
     <div class="alert alert-gold" style="margin-bottom:1.5rem">
-      📥 <strong>Descarga y limpieza total (modo prueba).</strong> Todos los comprobantes aprobados guardados se descargarán en un ZIP y luego se eliminarán automáticamente al usar "Descargar y limpiar".
+      🗂️ <strong>Los comprobantes y recibos se guardan 1 año y medio.</strong> Al cumplir 18 meses la imagen se elimina automáticamente; el registro del pago (monto, fecha y folio) se conserva siempre. Si quieres guardar una copia, usa "Descargar respaldo".
     </div>
     <div class="folder-grid">
       ${Object.entries(byDepto).sort(([a],[b])=>a.localeCompare(b)).map(([depto,pays])=>`
@@ -1007,7 +871,7 @@ function openDeptoFolder(depto) {
           const compName = recName!=='—' ? recName+'-C' : '—';
           return `<tr>
             <td><div style="font-size:12px;font-family:monospace">${recName}</div><div style="font-size:11px;color:var(--mist)">${compName}</div></td>
-            <td>${p.month||'—'}</td><td>${fmt(p.amount)}</td>
+            <td>${paymentMonthsText(p)}</td><td>${fmt(p.amount)}</td>
             <td><span class="badge ${p.status==='approved'?'badge-approved':p.status==='pending'?'badge-pending':'badge-rejected'}">${p.status==='approved'?'Aprobado':p.status==='pending'?'Pendiente':'Rechazado'}</span></td>
             <td style="display:flex;gap:4px">
               ${p.voucherUrl||p.voucher_url?`<button class="btn btn-secondary btn-sm" onclick="viewVoucher(${p.id})">Ver</button>`:''}
@@ -1021,7 +885,7 @@ function openDeptoFolder(depto) {
   openModal('modalFolder');
 }
 
-/* ── DOWNLOAD & AUTO-CLEANUP ────────────────────────────────── */
+/* ── RESPALDO ZIP (no borra nada) ────────────────────────────────── */
 const PAYMENTS_CSV_COLUMNS = [
   'resident_name','depto','month','amount','status','type',
   'description','category','sent_date','payment_date',
@@ -1032,7 +896,7 @@ function csvEscape(v) {
   return '"' + String(v ?? '').replace(/"/g,'""') + '"';
 }
 
-async function downloadAndCleanup() {
+async function downloadBackup() {
   if (typeof JSZip === 'undefined') {
     showToast('No se pudo cargar la librería de ZIP (JSZip)','error');
     return;
@@ -1073,7 +937,7 @@ async function downloadAndCleanup() {
 
       if (voucherUrl) {
         try {
-          const blob = await (await fetch(voucherUrl)).blob();
+          const blob = await (await fetch(await signedFileUrl(voucherUrl))).blob();
           deptoFolder.file(`${recNum}-comprobante.${extFromUrl(voucherUrl,'jpg')}`, blob);
         } catch(e) { console.warn('No se pudo descargar comprobante para el ZIP', p.id, e); }
       }
@@ -1092,64 +956,7 @@ async function downloadAndCleanup() {
     showToast('Error al generar el ZIP: '+(e?.message||e),'error');
     return;
   }
-
-  // Limpieza real: solo borra los archivos en storage (comprobantes + recibos)
-  // y limpia receipt_url/voucher_url — la fila de payments se conserva.
-  // Se hace en lotes (un remove() por bucket, un update() por todos los ids)
-  // en vez de una llamada de red por cada comprobante — con 50 comprobantes
-  // antes eran ~100-150 round-trips secuenciales, ahora son 3.
-  const client = window.SUPABASE?.client?.();
-  const failedIds = new Set();
-
-  const voucherEntries = toArchive
-    .map(p => ({ id: p.id, path: storagePathFromUrl(p.voucherUrl||p.voucher_url||'', '/comprobantes/') }))
-    .filter(e => e.path);
-  const receiptEntries = toArchive
-    .map(p => ({ id: p.id, path: storagePathFromUrl(p.receiptUrl||p.receipt_url||'', '/recibos/') }))
-    .filter(e => e.path);
-
-  async function removeBatch(bucket, entries) {
-    if (!client || entries.length === 0) return;
-    const { error } = await client.storage.from(bucket).remove(entries.map(e => e.path));
-    if (error) {
-      console.error(`Storage ${bucket} (batch) failed`, error);
-      entries.forEach(e => failedIds.add(e.id));
-    }
-    // Sin error, un path ausente en `data` es un archivo que ya no existía en
-    // storage: se limpia su URL igual, si no la fila quedaría "pendiente" siempre.
-  }
-  await removeBatch('comprobantes', voucherEntries);
-  await removeBatch('recibos', receiptEntries);
-
-  const clearedIds = toArchive.map(p => p.id).filter(id => !failedIds.has(id));
-  if (client && clearedIds.length) {
-    const { error } = await client.from('payments').update({ receipt_url: null, voucher_url: null }).in('id', clearedIds);
-    if (error) {
-      console.error('No se pudo limpiar las filas de payments (batch)', error);
-      clearedIds.length = 0;
-    } else {
-      const clearedSet = new Set(clearedIds);
-      toArchive.forEach(p => {
-        if (clearedSet.has(p.id)) {
-          p.receiptUrl = null; p.receipt_url = null;
-          p.voucherUrl = null; p.voucher_url = null;
-        }
-      });
-    }
-  }
-
-  renderVouchers();
-  if (typeof renderPayments === 'function') renderPayments();
-  if (typeof renderFinances === 'function') renderFinances();
-  if (typeof renderMyPayments === 'function') renderMyPayments();
-  updatePendingCounts();
-  enforceCleanupBlock();
-
-  if (clearedIds.length === toArchive.length) {
-    showToast(`✓ ZIP descargado — ${clearedIds.length} comprobantes/recibos eliminados del storage (las filas se conservan)`);
-  } else {
-    showToast(`ZIP descargado — ${clearedIds.length} de ${toArchive.length} limpiados (revisa la consola)`,'error');
-  }
+  showToast(`✓ Respaldo descargado — ${toArchive.length} pagos`);
 }
 
 /* ── FINANCES (ledger completo: pagos de residentes + movimientos manuales) ── */
@@ -1824,96 +1631,5 @@ async function deleteFine(id) {
   }
 }
 
-/* ── RECARGO AUTOMÁTICO POR PAGO TARDÍO ──────────────────────── */
+/* El recargo por pago tardío lo aplica el servidor (fn_aplicar_recargos). */
 const MONTHS_ES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
-let _lateFeeCheckDone = false;
-
-async function checkAndApplyLateFees() {
-  if (_lateFeeCheckDone) return;
-  _lateFeeCheckDone = true;
-
-  const today = new Date();
-  if (today.getDate() <= 10) return; // Solo aplica pasado el día 10
-
-  const currentMonthStr = MONTHS_ES[today.getMonth()] + ' ' + today.getFullYear();
-  const approvedResidents = visibleResidents().filter(r => r.status === 'approved');
-  let applied = 0;
-
-  for (const resident of approvedResidents) {
-    if (resident.exento_mantenimiento) continue;
-    const rid = resident.id;
-
-    // ¿Ya pagó el mantenimiento de este mes (aprobado o comprobante en revisión)?
-    const hasPaid = DB.payments.some(p =>
-      (p.resident_id === rid || p.residentId === rid) &&
-      paymentCoversMonth(p, currentMonthStr, today.getFullYear()) &&
-      (!p.category || p.category === 'Mantenimiento') &&
-      (p.status === 'approved' || p.status === 'pending')
-    );
-    if (hasPaid) continue;
-
-    // ¿Ya se le aplicó el recargo este mes?
-    const alreadyCharged = DB.payments.some(p =>
-      (p.resident_id === rid || p.residentId === rid) &&
-      p.month === currentMonthStr &&
-      p.category === 'Adeudo' &&
-      p.description === 'Recargo por pago tardío'
-    );
-    if (alreadyCharged) continue;
-
-    // Aplicar $50 de recargo
-    try {
-      const rows = await window.SUPABASE.insert('payments', {
-        resident_id:   rid,
-        resident_name: resident.name,
-        depto:         resident.depto,
-        month:         currentMonthStr,
-        amount:        50,
-        status:        'pending',
-        type:          'income',
-        description:   'Recargo por pago tardío',
-        category:      'Adeudo',
-        notes:         `Cargo automático por falta de pago antes del día 10 de ${currentMonthStr}`,
-      });
-      const row = Array.isArray(rows) ? rows[0] : rows;
-      if (row) {
-        DB.payments.push(typeof normalizePayment === 'function' ? normalizePayment(row) : row);
-        applied++;
-      }
-    } catch(e) {
-      console.error('Error al aplicar recargo a depto', resident.depto, e);
-    }
-  }
-
-  if (applied > 0) {
-    showToast(`Recargo de $50 aplicado a ${applied} departamento(s) sin pago`);
-    updatePendingCounts();
-    if (document.getElementById('tblFines')) renderFines();
-  }
-}
-
-/* ── BLOQUEO FORZOSO DE LIMPIEZA DE ARCHIVOS (día 16+) ───────── */
-// Solo bloquea por lo mismo que "Descargar y limpiar" puede limpiar (pagos de
-// residentes) y solo por comprobantes aprobados hasta el día 15 del mes: lo que
-// se aprueba después espera a la ventana del mes siguiente. Los recibos no
-// cuentan porque se regeneran (y vuelven a tener receipt_url) al abrirlos.
-function pendingCleanupBlock() {
-  const today = new Date();
-  if (today.getDate() <= 15) return false;
-  const cutoff = `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,'0')}-15`;
-  return DB.payments.some(p =>
-    (p.residentId||p.resident_id) && p.status === 'approved' &&
-    (p.voucherUrl||p.voucher_url) &&
-    String(p.approvedDate||p.approved_date||'').slice(0,10) <= cutoff
-  );
-}
-
-function enforceCleanupBlock() {
-  const blocked = pendingCleanupBlock();
-  const banner = document.getElementById('cleanupBlockBanner');
-  if (banner) {
-    banner.classList.toggle('hidden', !blocked);
-    if (blocked) banner.textContent = `Antes de continuar, descarga y limpia los archivos del período — hoy es día ${new Date().getDate()}, la ventana para hacerlo (10-15) ya pasó.`;
-  }
-  return blocked;
-}

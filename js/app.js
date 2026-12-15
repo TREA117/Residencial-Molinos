@@ -34,9 +34,6 @@ function fillLogin(email, pass) {
 
 /* ── NAVIGATION ────────────────────────────────────────────── */
 async function goTo(page) {
-  if (currentUser?.role === 'admin' && page !== 'vouchers' && typeof enforceCleanupBlock === 'function' && enforceCleanupBlock()) {
-    page = 'vouchers';
-  }
   document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
   const pageEl = document.getElementById('page' + page.charAt(0).toUpperCase() + page.slice(1));
@@ -104,7 +101,10 @@ const _MONTH_NAMES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','
    — evita que el pago de año completo deje de "contar" para cualquier mes
    que no sea aquel en el que se registró. */
 function paymentCoversMonth(p, monthLabel, year) {
-  return p.month === monthLabel || (p.coversFullYear && Number(p.periodYear) === year);
+  if (p.month === monthLabel || (p.coversFullYear && Number(p.periodYear) === year)) return true;
+  const from = p.periodFrom || p.period_from, to = p.periodTo || p.period_to;
+  const month = from && to ? monthLabelToDate(monthLabel) : null;
+  return !!month && month >= from && month <= to;
 }
 
 function checkPaymentBanner() {
@@ -215,7 +215,7 @@ function renderMyPayments() {
     tbody.innerHTML = myPays
       .sort((a, b) => new Date(b.sentDate||b.sent_date) - new Date(a.sentDate||a.sent_date))
       .map(p => `<tr>
-        <td>${escH(p.month||'—')}</td>
+        <td>${escH(paymentMonthsText(p))}</td>
         <td>${fmt(p.amount)}</td>
         <td>${p.paymentDate || p.payment_date ? fmtDate(p.paymentDate||p.payment_date) : '—'}</td>
         <td>${fmtDate(p.sentDate||p.sent_date)}</td>
@@ -334,7 +334,7 @@ function renderMyAccount() {
           ${myPays.sort((a,b)=>new Date(b.sentDate||b.sent_date)-new Date(a.sentDate||a.sent_date)).map(p=>{
             const [badgeCls, label] = statusLabel(p);
             return `<tr>
-              <td>${escH(p.month||'—')}</td>
+              <td>${escH(paymentMonthsText(p))}</td>
               <td>${p.category && p.category !== 'Mantenimiento' ? `<span class="badge ${p.category==='Multa'?'badge-rejected':p.category==='Extraordinaria'?'badge-gold':'badge-pending'}" style="font-size:11px">${escH(p.category)}</span> ` : ''}${escH(p.description||'Cuota de mantenimiento')}</td>
               <td>${fmt(p.amount)}</td>
               <td>${p.approvedDate||p.approved_date ? fmtDate(p.approvedDate||p.approved_date) : p.sentDate||p.sent_date ? fmtDate(p.sentDate||p.sent_date) : '—'}</td>
@@ -445,7 +445,11 @@ function populatePayMonthOptions() {
   const monthNames = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
   const year = new Date().getFullYear();
   const currentMonthIdx = new Date().getMonth();
-  sel.innerHTML = monthNames.map((m, i) => `<option ${i===currentMonthIdx?'selected':''}>${m} ${year}</option>`).join('');
+  // Incluye el año siguiente para poder pagar por adelantado.
+  sel.innerHTML = [year, year + 1].map(y =>
+    monthNames.map((m, i) => `<option ${y===year&&i===currentMonthIdx?'selected':''}>${m} ${y}</option>`).join('')
+  ).join('');
+  fillMonthToOptions('payMonthTo', sel.value);
 }
 
 function openModalUploadPayment() {
@@ -475,6 +479,7 @@ function onPayTypeChange() {
   const monthField = document.getElementById('payMonthField');
   const grid = document.getElementById('payMonthAmountGrid');
   monthField?.classList.toggle('hidden', isExtraordinaria);
+  document.getElementById('payMonthToField')?.classList.toggle('hidden', type !== 'Mantenimiento');
   if (grid) grid.style.gridTemplateColumns = isExtraordinaria ? '1fr' : '1fr 1fr';
 }
 
@@ -527,7 +532,8 @@ async function savePayment() {
   // Extraordinaria (campo oculto, ver onPayTypeChange) se deriva un valor de
   // compatibilidad a partir de la fecha de pago en vez de pedirlo al usuario.
   const monthValue = payType === 'Extraordinaria' ? monthLabelFromDate(paymentDate) : month;
-  const payRecord = toDbPayment({ month: monthValue, amount, voucherUrl, paymentDate, category: payType }, currentUser, res.depto);
+  const monthTo = payType === 'Mantenimiento' ? document.getElementById('payMonthTo')?.value : '';
+  const payRecord = toDbPayment({ month: monthValue, monthTo, amount, voucherUrl, paymentDate, category: payType }, currentUser, res.depto);
   try {
     const rows = await window.SUPABASE.insert('payments', payRecord);
     const row = Array.isArray(rows) ? rows[0] : rows;
@@ -536,7 +542,7 @@ async function savePayment() {
     row.residentName = row.resident_name;
     row.sentDate      = row.sent_date;
     row.voucherUrl    = row.voucher_url;
-    DB.payments.push(row);
+    DB.payments.push(normalizePayment(row));
   } catch(err) {
     console.error('Supabase insert payment failed', err);
     showToast('Error al guardar el pago: ' + (err?.message || err), 'error');
@@ -628,7 +634,7 @@ function buildReceiptHTML(p) {
         <div class="receipt-row"><span class="key">Residente</span><span>${resName}</span></div>
         <div class="receipt-row"><span class="key">Departamento</span><span>${p.depto||'—'}</span></div>
         <div class="receipt-row"><span class="key">Concepto</span><span>${concept}</span></div>
-        ${p.category !== 'Extraordinaria' ? `<div class="receipt-row"><span class="key">Período</span><span>${p.month||'—'}</span></div>` : ''}
+        ${p.category !== 'Extraordinaria' ? `<div class="receipt-row"><span class="key">Período</span><span>${paymentMonthsText(p)}</span></div>` : ''}
         <div class="receipt-row"><span class="key">Fecha de pago</span><span>${p.paymentDate||p.payment_date ? fmtDate(p.paymentDate||p.payment_date) : fmtDate(approvedDate)}</span></div>
         <div class="receipt-row"><span class="key">Fecha aprobación</span><span>${fmtDate(approvedDate)}</span></div>
         <div class="receipt-row"><span class="key">Referencia</span><span>${recNum}</span></div>

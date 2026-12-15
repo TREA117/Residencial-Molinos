@@ -141,7 +141,7 @@ id, default_fee (numeric), contacts (jsonb), created_at
 - Dashboard: balance por mes, gráfica, actividad reciente
 - Residentes: autorizar/rechazar/editar/eliminar
 - Comprobantes: revisar imagen → aprobar/rechazar
-- Archivos: carpetas por depto, descarga ZIP días 10-15, limpieza automática
+- Archivos: carpetas por depto, descarga ZIP de respaldo (no borra); el servidor elimina archivos con más de 18 meses (`limpiar-archivos`, pg_cron)
 - Finanzas: ingresos/egresos directos (van a `payments` con `type=income|expense`)
 - Reportes: estado de cobros del mes
 - Editar contactos: modifica `settings.contacts` en Supabase

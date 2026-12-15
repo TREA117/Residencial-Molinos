@@ -137,10 +137,9 @@ ARCHIVOS Y LIMPIEZA AUTOMÁTICA:
   │  Recibo:      YYYY-MM-DEPTO        (ej: 2026-06-10H)      │
   │  Comprobante: YYYY-MM-DEPTO-C      (ej: 2026-06-10H-C)    │
   │                                                            │
-  │  Ventana de descarga: días 10 al 15 de cada mes           │
-  │  Al descargar: archivos del mes anterior son eliminados    │
-  │  automáticamente de Supabase Storage                       │
-  │  Si no se descarga: eliminación automática el día 15       │
+  │  Las imágenes se guardan 18 meses; después el servidor las │
+  │  elimina solo (el registro del pago se conserva).          │
+  │  "Descargar respaldo" baja un ZIP y no borra nada.         │
   └────────────────────────────────────────────────────────────┘
 
 ═══════════════════════════════════════════════════════════════════════

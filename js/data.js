@@ -31,6 +31,8 @@ function normalizePayment(p) {
     provider:     p.provider     || '',
     coversFullYear: !!p.covers_full_year,
     periodYear:     p.period_year ?? null,
+    periodFrom:     p.period_from || null,
+    periodTo:       p.period_to   || null,
   };
 }
 // Cargo creado por el admin (multa/adeudo/cuota extraordinaria) que el residente
@@ -44,7 +46,58 @@ function isFineChargeRecord(p) {
 function paymentPeriodLabel(p) {
   if (p.category === 'Extraordinaria') return 'Cuota extraordinaria';
   if (p.category === 'Multa' || p.category === 'Adeudo') return `${p.category} ${p.month || ''}`.trim();
+  return paymentMonthsText(p);
+}
+
+/* ── Periodo cubierto (pagos de varios meses) ────────────────────
+   period_from/period_to son el primer día del mes inicial y final. Si no
+   existen, el pago cubre solo payments.month. */
+function monthLabelToDate(label) {
+  const m = String(label||'').trim().match(/^(\S+)\s+(\d{4})$/);
+  const idx = m ? _MONTH_NAMES.findIndex(n => n.toLowerCase() === m[1].toLowerCase()) : -1;
+  return idx < 0 ? null : `${m[2]}-${String(idx+1).padStart(2,'0')}-01`;
+}
+function dateToMonthLabel(date) {
+  const [y, m] = String(date).split('-');
+  return `${_MONTH_NAMES[+m-1]} ${y}`;
+}
+function paymentMonthsText(p) {
+  const from = p.periodFrom || p.period_from, to = p.periodTo || p.period_to;
+  if (from && to && from !== to) return `${dateToMonthLabel(from)} a ${dateToMonthLabel(to)}`;
   return p.month || '—';
+}
+/* Llena un <select> "Hasta" con los 12 meses siguientes al mes inicial. */
+function fillMonthToOptions(selectId, startLabel) {
+  const sel = document.getElementById(selectId);
+  const start = monthLabelToDate(startLabel);
+  if (!sel) return;
+  let html = '<option value="">Solo ese mes</option>';
+  if (start) {
+    const [y, m] = start.split('-').map(Number);
+    for (let i = 1; i <= 12; i++) {
+      const d = new Date(y, m - 1 + i, 1);
+      const label = `${_MONTH_NAMES[d.getMonth()]} ${d.getFullYear()}`;
+      html += `<option value="${label}">${label} (${i+1} meses)</option>`;
+    }
+  }
+  sel.innerHTML = html;
+}
+/* Columnas period_* para insertar; vacío si el pago es de un solo mes. */
+function periodColumns(fromLabel, toLabel) {
+  const from = monthLabelToDate(fromLabel), to = monthLabelToDate(toLabel);
+  return from && to ? { period_from: from, period_to: to } : {};
+}
+
+/* Enlace temporal (1 h) para ver un archivo de comprobantes/recibos. La BD
+   sigue guardando la URL pública de siempre, así que los registros existentes
+   funcionan igual; si no se puede firmar se usa la URL original. */
+async function signedFileUrl(url) {
+  const m = String(url||'').match(/\/object\/public\/(comprobantes|recibos)\/([^?]+)/);
+  const client = window.SUPABASE?.client?.();
+  if (!m || !client) return url;
+  const { data, error } = await client.storage.from(m[1]).createSignedUrl(decodeURIComponent(m[2]), 3600);
+  if (error || !data?.signedUrl) { console.warn('No se pudo firmar el enlace', error); return url; }
+  return data.signedUrl;
 }
 
 function normalizeNotification(n) {
@@ -85,7 +138,7 @@ async function loadDB() {
   try {
     const [users, payments, notifications, settingsRows] = await Promise.all([
       sb.listColumns('users', 'id,name,email,role,phone,depto,depto_status,fee,exento_mantenimiento,created_at'),
-      sb.listColumns('payments', 'id,resident_id,resident_name,depto,month,amount,status,sent_date,approved_date,receipt_num,voucher_url,payment_date,receipt_url,type,description,category,reference,notes,provider,covers_full_year,period_year'),
+      sb.listColumns('payments', 'id,resident_id,resident_name,depto,month,amount,status,sent_date,approved_date,receipt_num,voucher_url,payment_date,receipt_url,type,description,category,reference,notes,provider,covers_full_year,period_year,period_from,period_to'),
       sb.listColumns('notifications', 'id,user_id,message,is_read,created_at').catch(e => { console.warn('Tabla notifications no disponible', e); return []; }),
       sb.list('settings').catch(e => { console.warn('Tabla settings no disponible (corre la migración SQL)', e); return []; }),
     ]);
@@ -128,6 +181,7 @@ function toDbPayment(obj, currentUser, depto) {
     voucher_url:   obj.voucherUrl || null,
     payment_date:  obj.paymentDate || null,
     category:      obj.category || 'Mantenimiento',
+    ...periodColumns(obj.month, obj.monthTo),
   };
 }
 

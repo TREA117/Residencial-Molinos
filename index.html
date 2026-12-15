@@ -199,6 +199,7 @@
             </select>
           </div>
         </div>
+        <div id="doublePaymentAlert"></div>
         <div class="metrics" id="metricsArea"></div>
         <div class="card" style="margin-bottom:1.5rem">
           <div class="card-head">
@@ -270,10 +271,9 @@
 
       <!-- ── VOUCHERS / ARCHIVOS (admin) ───────────── -->
       <div id="pageVouchers" class="page">
-        <div id="cleanupBlockBanner" class="hidden" style="background:#fef2f2;border:1px solid #fecaca;border-radius:var(--r-lg);padding:1rem 1.25rem;margin-bottom:1rem;color:#991b1b;font-weight:500"></div>
         <div class="page-header" style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:8px">
           <div><div class="page-title">Archivos por departamento</div><div class="page-sub">Comprobantes y recibos organizados en carpetas</div></div>
-          <button class="btn btn-gold btn-sm" id="btnDownloadCleanup" onclick="downloadAndCleanup()">⬇ Descargar y limpiar</button>
+          <button class="btn btn-gold btn-sm" onclick="downloadBackup()">⬇ Descargar respaldo</button>
         </div>
         <div id="vouchersArea"></div>
       </div>
@@ -525,10 +525,11 @@
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px" id="payMonthAmountGrid">
         <div class="field" id="payMonthField"><label for="payMonth">Mes de pago</label>
-          <select id="payMonth"></select>
+          <select id="payMonth" onchange="fillMonthToOptions('payMonthTo', this.value)"></select>
         </div>
         <div class="field"><label for="payAmount">Monto pagado (MXN)</label><input type="number" id="payAmount" placeholder="1500.00"></div>
       </div>
+      <div class="field" id="payMonthToField"><label for="payMonthTo">¿Pagas varios meses? Hasta</label><select id="payMonthTo"></select><div class="field-hint">Escribe en el monto el total que pagaste</div></div>
       <div class="field"><label for="payDate">Fecha en que realizaste el pago</label><input type="date" id="payDate"></div>
       <div class="field">
         <label>Comprobante (imagen o PDF) *</label>
@@ -630,22 +631,17 @@
       <div id="cashFineSection" class="hidden">
         <div class="field"><label for="cashLinkedFineId">Cargo pendiente a saldar</label><select id="cashLinkedFineId"><option value="">— Pago independiente —</option></select><div class="field-hint">Selecciona el cargo al que aplica este pago (opcional)</div></div>
       </div>
-      <div class="field" id="cashFullYearField">
-        <label style="display:flex;align-items:center;gap:8px;font-weight:400;cursor:pointer">
-          <input type="checkbox" id="cashFullYear" onchange="onCashFullYearChange()" style="width:auto">
-          Registrar el año completo
-        </label>
-      </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px" id="cashMonthAmountGrid">
-        <div class="field" id="cashMonthField"><label for="cashMonth" id="cashMonthLabel">Mes de pago</label><select id="cashMonth"></select></div>
+        <div class="field" id="cashMonthField"><label for="cashMonth" id="cashMonthLabel">Mes de pago</label><select id="cashMonth" onchange="fillMonthToOptions('cashMonthTo', this.value)"></select></div>
         <div class="field"><label for="cashAmount" id="cashAmountLabel">Monto ($)</label><input type="number" id="cashAmount" min="1" step="0.01"></div>
       </div>
+      <div class="field" id="cashMonthToField"><label for="cashMonthTo">¿Paga varios meses? Hasta</label><select id="cashMonthTo"></select><div class="field-hint">El monto es el total recibido, no se multiplica por los meses</div></div>
       <div class="field"><label for="cashDate">Fecha de pago</label><input type="date" id="cashDate"></div>
       <div class="field"><label for="cashNotes">Notas (opcional)</label><input type="text" id="cashNotes" placeholder="Ej. Pago en efectivo recibido en oficina"></div>
     </div>
     <div class="modal-foot">
       <button class="btn btn-secondary" onclick="closeModal('modalCashPayment')">Cancelar</button>
-      <button class="btn btn-gold" onclick="submitCashPayment()">Registrar y generar recibo</button>
+      <button class="btn btn-gold" onclick="saveCashPayment()">Registrar y generar recibo</button>
     </div>
   </div>
 </div>
@@ -734,9 +730,9 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js/dist/umd/supabase.min.js"></script>
 <script src="js/supabase.js?v=20260624"></script>
 <script src="js/db.js?v=20260701"></script>
-<script src="js/data.js?v=20261002"></script>
+<script src="js/data.js?v=20261215"></script>
 <script src="js/auth.js?v=20260712"></script>
-<script src="js/app.js?v=20261002"></script>
-<script src="js/admin.js?v=20261029"></script>
+<script src="js/app.js?v=20261215"></script>
+<script src="js/admin.js?v=20261215"></script>
 </body>
 </html>
