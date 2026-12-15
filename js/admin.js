@@ -908,7 +908,7 @@ function openDeptoFolder(depto) {
   document.getElementById('folderTitle').textContent = 'Depto ' + depto;
   document.getElementById('folderBody').innerHTML = `
     <table style="width:100%">
-      <thead><tr><th>Archivo</th><th>Mes</th><th>Monto</th><th>Estado</th><th>Acciones</th></tr></thead>
+      <thead><tr><th tabindex="0">Archivo</th><th tabindex="0">Mes</th><th tabindex="0">Monto</th><th tabindex="0">Estado</th><th class="no-sort">Acciones</th></tr></thead>
       <tbody>
         ${pays.map(p=>{
           const today=new Date();

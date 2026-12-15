@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" defer></script>
-<link rel="stylesheet" href="css/styles.css?v=20260702">
+<link rel="stylesheet" href="css/styles.css?v=20261215d">
 </head>
 <body>
 
@@ -213,7 +213,7 @@
         <div class="card">
           <div class="card-head"><span class="card-title">Actividad reciente</span></div>
           <div class="tbl-wrap"><table>
-            <thead><tr><th>Fecha</th><th>Descripción</th><th>Tipo</th><th>Monto</th><th>Estado</th></tr></thead>
+            <thead><tr><th tabindex="0">Fecha</th><th tabindex="0">Descripción</th><th tabindex="0">Tipo</th><th tabindex="0">Monto</th><th tabindex="0">Estado</th></tr></thead>
             <tbody id="recentActivity"></tbody>
           </table></div>
         </div>
@@ -228,7 +228,7 @@
         <div class="card" style="margin-bottom:1rem">
           <div class="card-head"><span class="card-title">Solicitudes pendientes <span id="pendingBadge" class="badge badge-pending">0</span></span></div>
           <div class="tbl-wrap"><table>
-            <thead><tr><th>Nombre</th><th>Depto</th><th>Correo</th><th>Teléfono</th><th>Fecha</th><th>Acciones</th></tr></thead>
+            <thead><tr><th tabindex="0">Nombre</th><th tabindex="0">Depto</th><th tabindex="0">Correo</th><th tabindex="0">Teléfono</th><th tabindex="0">Fecha</th><th class="no-sort">Acciones</th></tr></thead>
             <tbody id="tblPendingResidents"></tbody>
           </table></div>
         </div>
@@ -238,7 +238,7 @@
             <input type="text" id="searchResident" placeholder="Buscar..." style="width:180px;padding:5px 10px;border:1px solid var(--c-border);border-radius:var(--r-sm);font-size:13px" oninput="renderResidents()">
           </div>
           <div class="tbl-wrap"><table>
-            <thead><tr><th>Nombre</th><th>Depto</th><th>Estado</th><th>Correo</th><th>Teléfono</th><th>Acciones</th></tr></thead>
+            <thead><tr><th tabindex="0">Nombre</th><th tabindex="0">Depto</th><th tabindex="0">Estado</th><th tabindex="0">Correo</th><th tabindex="0">Teléfono</th><th class="no-sort">Acciones</th></tr></thead>
             <tbody id="tblAllResidents"></tbody>
           </table></div>
         </div>
@@ -253,7 +253,7 @@
         <div class="card" style="margin-bottom:1rem">
           <div class="card-head"><span class="card-title">Pendientes de revisión <span id="payPendingBadge" class="badge badge-pending">0</span></span></div>
           <div class="tbl-wrap"><table>
-            <thead><tr><th>Residente</th><th>Depto</th><th>Mes</th><th>Monto</th><th>Fecha pago</th><th>Enviado</th><th>Comprobante</th><th>Acciones</th></tr></thead>
+            <thead><tr><th tabindex="0">Residente</th><th tabindex="0">Depto</th><th tabindex="0">Mes</th><th tabindex="0">Monto</th><th tabindex="0">Fecha pago</th><th tabindex="0">Enviado</th><th tabindex="0">Comprobante</th><th class="no-sort">Acciones</th></tr></thead>
             <tbody id="tblPendingPayments"></tbody>
           </table></div>
         </div>
@@ -265,7 +265,7 @@
             </select>
           </div>
           <div class="tbl-wrap"><table>
-            <thead><tr><th>Residente</th><th>Depto</th><th>Mes</th><th>Monto</th><th>Estado</th><th>Recibo</th><th>Acciones</th></tr></thead>
+            <thead><tr><th tabindex="0">Residente</th><th tabindex="0">Depto</th><th tabindex="0">Mes</th><th tabindex="0">Monto</th><th tabindex="0">Estado</th><th tabindex="0">Recibo</th><th class="no-sort">Acciones</th></tr></thead>
             <tbody id="tblAllPayments"></tbody>
           </table></div>
         </div>
@@ -305,7 +305,7 @@
             </div>
           </div>
           <div class="tbl-wrap"><table>
-            <thead><tr><th>Fecha</th><th>Proveedor</th><th>Concepto</th><th>Tipo</th><th>Monto</th><th>Referencia</th><th>Acciones</th></tr></thead>
+            <thead><tr><th tabindex="0">Fecha</th><th tabindex="0">Proveedor</th><th tabindex="0">Concepto</th><th tabindex="0">Tipo</th><th tabindex="0">Monto</th><th tabindex="0">Referencia</th><th class="no-sort">Acciones</th></tr></thead>
             <tbody id="tblFinances"></tbody>
           </table></div>
         </div>
@@ -326,7 +326,7 @@
         <div class="card">
           <div class="card-head"><span class="card-title">Estado de cobros — mes actual</span></div>
           <div class="tbl-wrap"><table>
-            <thead><tr><th>Depto</th><th>Residente</th><th>Cuota</th><th>Estado</th><th>Último pago</th></tr></thead>
+            <thead><tr><th tabindex="0">Depto</th><th tabindex="0">Residente</th><th tabindex="0">Cuota</th><th tabindex="0">Estado</th><th tabindex="0">Último pago</th></tr></thead>
             <tbody id="tblReport"></tbody>
           </table></div>
         </div>
@@ -366,7 +366,7 @@
         <div class="card">
           <div class="card-head"><span class="card-title">Mis pagos</span></div>
           <div class="tbl-wrap"><table>
-            <thead><tr><th>Mes</th><th>Monto</th><th>Fecha pago</th><th>Enviado</th><th>Estado</th><th>Recibo</th></tr></thead>
+            <thead><tr><th tabindex="0">Mes</th><th tabindex="0">Monto</th><th tabindex="0">Fecha pago</th><th tabindex="0">Enviado</th><th tabindex="0">Estado</th><th tabindex="0">Recibo</th></tr></thead>
             <tbody id="tblMyPayments"></tbody>
           </table></div>
         </div>
@@ -423,7 +423,7 @@
         </div>
         <div class="card">
           <div class="tbl-wrap"><table>
-            <thead><tr><th>Residente</th><th>Depto</th><th>Tipo</th><th>Descripción</th><th>Monto</th><th>Mes</th><th>Acciones</th></tr></thead>
+            <thead><tr><th tabindex="0">Residente</th><th tabindex="0">Depto</th><th tabindex="0">Tipo</th><th tabindex="0">Descripción</th><th tabindex="0">Monto</th><th tabindex="0">Mes</th><th class="no-sort">Acciones</th></tr></thead>
             <tbody id="tblFines"></tbody>
           </table></div>
         </div>
@@ -734,7 +734,7 @@
 <script src="js/db.js?v=20260701"></script>
 <script src="js/data.js?v=20261215c"></script>
 <script src="js/auth.js?v=20261215c"></script>
-<script src="js/app.js?v=20261215c"></script>
-<script src="js/admin.js?v=20261215c"></script>
+<script src="js/app.js?v=20261215d"></script>
+<script src="js/admin.js?v=20261215d"></script>
 </body>
 </html>

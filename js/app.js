@@ -329,7 +329,7 @@ function renderMyAccount() {
     <div class="card">
       <div class="card-head"><span class="card-title">Estado de cuenta</span></div>
       <div class="tbl-wrap"><table>
-        <thead><tr><th>Mes</th><th>Concepto</th><th>Monto</th><th>Fecha</th><th>Estado</th><th>Recibo</th></tr></thead>
+        <thead><tr><th tabindex="0">Mes</th><th tabindex="0">Concepto</th><th tabindex="0">Monto</th><th tabindex="0">Fecha</th><th tabindex="0">Estado</th><th tabindex="0">Recibo</th></tr></thead>
         <tbody>
           ${myPays.sort((a,b)=>new Date(b.sentDate||b.sent_date)-new Date(a.sentDate||a.sent_date)).map(p=>{
             const [badgeCls, label] = statusLabel(p);
@@ -871,4 +871,72 @@ document.querySelectorAll('.modal-overlay').forEach(m => {
 });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') document.querySelectorAll('.modal-overlay.open').forEach(m => m.classList.remove('open'));
+});
+
+/* ── ORDENAR TABLAS ─────────────────────────────────────────
+   Clic (o Enter) en el encabezado de cualquier tabla: ascendente, y otra vez
+   descendente. Ordena por lo que muestra la celda (monto, fecha, mes o texto)
+   y mantiene el orden cuando la tabla se vuelve a dibujar. */
+const SORT_MONTHS = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+const sortCollator = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
+const sortedTables = new WeakSet();
+
+function sortKey(cell) {
+  const t = (cell?.textContent || '').trim().toLowerCase();
+  if (!t || t === '—') return null;
+  let m = t.match(/^([+\-−]?)\s*\$\s*([\d,]+(?:\.\d+)?)/);
+  if (m) return Number(m[2].replace(/,/g, '')) * (m[1] && m[1] !== '+' ? -1 : 1);
+  m = t.match(/^(\d{1,2})[\s\-/]+(?:de\s+)?([a-z]{3,})\.?[\s\-/]+(?:de\s+)?(\d{4})/);
+  if (m) {
+    const i = SORT_MONTHS.findIndex(x => x.startsWith(m[2].slice(0, 3)));
+    if (i >= 0) return Number(m[3]) * 10000 + (i + 1) * 100 + Number(m[1]);
+  }
+  m = t.match(/^([a-z]+)\s+(?:de\s+)?(\d{4})/);
+  if (m && SORT_MONTHS.includes(m[1])) return Number(m[2]) * 10000 + (SORT_MONTHS.indexOf(m[1]) + 1) * 100;
+  m = t.match(/^año completo\s+(\d{4})/);
+  if (m) return Number(m[1]) * 10000;
+  return t;
+}
+
+function compareSortKeys(a, b) {
+  if (typeof a === 'number' && typeof b === 'number') return a - b;
+  if (typeof a !== typeof b) return typeof a === 'number' ? -1 : 1;
+  return sortCollator.compare(a, b);
+}
+
+function applyTableSort(table) {
+  const th = table.querySelector('th[aria-sort]');
+  const body = table.tBodies[0];
+  if (!th || !body) return;
+  const dir = th.getAttribute('aria-sort') === 'descending' ? -1 : 1;
+  const rows = [...body.rows];
+  if (rows.some(r => r.cells.length <= th.cellIndex)) return; // fila de "sin resultados"
+  rows.map(row => ({ row, key: sortKey(row.cells[th.cellIndex]) }))
+    .sort((a, b) => a.key === null || b.key === null
+      ? (a.key === null) - (b.key === null) // los vacíos siempre al final
+      : dir * compareSortKeys(a.key, b.key))
+    .forEach(x => body.appendChild(x.row));
+}
+
+function sortTableBy(th) {
+  const table = th.closest('table');
+  const next = th.getAttribute('aria-sort') === 'ascending' ? 'descending' : 'ascending';
+  table.querySelectorAll('th[aria-sort]').forEach(x => x.removeAttribute('aria-sort'));
+  th.setAttribute('aria-sort', next);
+  applyTableSort(table);
+  if (!sortedTables.has(table) && table.tBodies[0]) {
+    sortedTables.add(table);
+    const observer = new MutationObserver(() => { applyTableSort(table); observer.takeRecords(); });
+    observer.observe(table.tBodies[0], { childList: true });
+  }
+}
+
+document.addEventListener('click', e => {
+  const th = e.target.closest?.('thead th[tabindex]');
+  if (th) sortTableBy(th);
+});
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  const th = e.target.closest?.('thead th[tabindex]');
+  if (th) { e.preventDefault(); sortTableBy(th); }
 });
