@@ -99,11 +99,17 @@ async function renderDuplicateDeptoAlert() {
   if (merged.length) { await loadDB(); renderResidents(); }
 }
 
+/* Los 104 deptos: torres 1-13, letras A-H. */
+function allDeptos() {
+  const all = [];
+  for (let t = 1; t <= 13; t++) for (const l of 'ABCDEFGH') all.push(t + l);
+  return all;
+}
+
 /* Opciones de depto: torres 1-13, letras A-H. Conserva el valor actual aunque
    sea uno antiguo fuera de ese formato. */
 function fillDeptoSelect(selectId, current = '') {
-  const all = [];
-  for (let t = 1; t <= 13; t++) for (const l of 'ABCDEFGH') all.push(t + l);
+  const all = allDeptos();
   if (current && !all.includes(current)) all.unshift(current);
   const sel = document.getElementById(selectId);
   sel.innerHTML = '<option value="">Selecciona</option>' + all.map(d => `<option value="${escH(d)}">${escH(d)}</option>`).join('');
@@ -118,6 +124,7 @@ function deptoOccupant(depto, exceptId) {
 function renderDashboard() {
   renderDuplicateDeptoAlert();
   renderDoublePaymentAlerts();
+  renderCuotaMissing();
   const month = document.getElementById('dashMonth')?.value || '';
   const hasFilter = !!month;
 

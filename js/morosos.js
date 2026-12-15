@@ -156,6 +156,25 @@ async function deleteCuota(id) {
   showToast('Cuota borrada');
 }
 
+/* Dashboard: deptos sin ningún aporte a la cuota vigente. Al aprobarse un
+   aporte, completo o parcial, el depto sale de la lista. */
+async function renderCuotaMissing() {
+  const area = document.getElementById('cuotaMissingArea');
+  const client = window.SUPABASE?.client?.();
+  if (!area || !client) return;
+  const { data, error } = await client.rpc('fn_cuota_extraordinaria');
+  if (error) { console.warn('No se pudo cargar la cuota', error); return; }
+  const c = (data || [])[0];
+  if (!c) { area.innerHTML = ''; return; }
+  const paid = new Set(c.deptos.map(d => d.depto));
+  const missing = allDeptos().filter(d => !paid.has(d));
+  area.innerHTML = `<div class="card" style="margin-bottom:1.5rem">
+    <div class="card-head"><span class="card-title">Sin aporte a la cuota: ${escH(c.nombre)} <span class="badge badge-rejected">${missing.length}</span></span>
+      <button class="btn btn-secondary btn-sm" onclick="goTo('morosos')">Ver cuota</button></div>
+    <div class="card-body">${missing.map(d => `<span class="badge badge-rejected" style="margin:0 6px 6px 0">${d}</span>`).join('') || 'Todos los departamentos ya aportaron ✓'}</div>
+  </div>`;
+}
+
 /* ── PANEL DE RESIDENTES ────────────────────────────────────── */
 async function renderResidentBoard() {
   const area = document.getElementById('residentBoard');
