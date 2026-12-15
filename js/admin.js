@@ -84,7 +84,49 @@ async function renderDoublePaymentAlerts() {
   </div>` : '';
 }
 
+/* Aviso de deptos con más de un usuario. El servidor fija la fecha límite y,
+   una vez vencida, fusiona al consultarse: conserva la sesión más reciente. */
+async function renderDuplicateDeptoAlert() {
+  const el = document.getElementById('duplicateDeptoAlert');
+  const client = window.SUPABASE?.client?.();
+  if (!el || !client) return;
+  const { data, error } = await client.rpc('fn_revisar_deptos_duplicados');
+  if (error) { console.warn('No se pudieron revisar los deptos duplicados', error); return; }
+  const rows = data || [];
+  const users = d => d.usuarios.map((u, i) =>
+    `${escH(u.nombre)} (${u.ultimo_acceso ? 'último acceso ' + fmtDate(u.ultimo_acceso) : 'nunca ha entrado'}, ${u.pagos} pago(s))${i === 0 ? ' <strong>— se conserva</strong>' : ''}`
+  ).join(' · ');
+  const pending = rows.filter(d => !d.fusionado), merged = rows.filter(d => d.fusionado);
+  el.innerHTML = (pending.length ? `<div class="alert alert-error">
+      <strong>Hay departamentos con más de un usuario. Debe quedar solo uno.</strong>
+      ${pending.map(d => `<div style="margin-top:6px">Depto <strong>${escH(d.depto)}</strong> — fecha límite <strong>${fmtDate(d.limite)}</strong><br>${users(d)}</div>`).join('')}
+      <div style="margin-top:8px">Corrígelo en Residentes (editar el departamento o eliminar el usuario que sobra). Después de la fecha límite se fusionan solos: queda el usuario con la sesión más reciente y recibe los pagos del otro.</div>
+      <button class="btn btn-secondary btn-sm" style="margin-top:8px" onclick="goTo('residents')">Ir a Residentes</button>
+    </div>` : '') + (merged.length ? `<div class="alert alert-gold">
+      <strong>Usuarios fusionados por fecha límite vencida</strong>
+      ${merged.map(d => `<div>Depto ${escH(d.depto)}: ${users(d)}</div>`).join('')}
+    </div>` : '');
+  if (merged.length) { await loadDB(); renderResidents(); }
+}
+
+/* Opciones de depto: torres 1-13, letras A-H. Conserva el valor actual aunque
+   sea uno antiguo fuera de ese formato. */
+function fillDeptoSelect(selectId, current = '') {
+  const all = [];
+  for (let t = 1; t <= 13; t++) for (const l of 'ABCDEFGH') all.push(t + l);
+  if (current && !all.includes(current)) all.unshift(current);
+  const sel = document.getElementById(selectId);
+  sel.innerHTML = '<option value="">Selecciona</option>' + all.map(d => `<option value="${escH(d)}">${escH(d)}</option>`).join('');
+  sel.value = current;
+}
+
+/* Residente (aprobado o pendiente) que ya ocupa el depto, si lo hay. */
+function deptoOccupant(depto, exceptId) {
+  return DB.residents.find(r => r.depto === depto && r.id !== exceptId && r.status !== 'rejected');
+}
+
 function renderDashboard() {
+  renderDuplicateDeptoAlert();
   renderDoublePaymentAlerts();
   const month = document.getElementById('dashMonth')?.value || '';
   const hasFilter = !!month;
@@ -303,7 +345,7 @@ function editResidentModal(id) {
   document.getElementById('editResName').value  = r.name  ||'';
   document.getElementById('editResEmail').value = r.email ||'';
   document.getElementById('editResPhone').value = r.phone ||'';
-  document.getElementById('editResDepto').value = r.depto ||'';
+  fillDeptoSelect('editResDepto', r.depto || '');
   document.getElementById('editResStatus').value= r.status||'pending';
   document.getElementById('editResExento').checked = !!r.exento_mantenimiento;
   openModal('modalEditResident');
@@ -316,9 +358,11 @@ async function saveEditResident() {
   const name   = document.getElementById('editResName').value.trim();
   const email  = document.getElementById('editResEmail').value.trim();
   const phone  = document.getElementById('editResPhone').value.trim();
-  const depto  = document.getElementById('editResDepto').value.trim().toUpperCase().replace(/\s+/g,'');
+  const depto  = document.getElementById('editResDepto').value;
   const status = document.getElementById('editResStatus').value;
   const exento = document.getElementById('editResExento').checked;
+  const occupant = depto !== r.depto && deptoOccupant(depto, id);
+  if (occupant) { showToast(`Departamento usado por ${occupant.name}`, 'error'); return; }
   try {
     await window.SUPABASE.update('users', id, { name, email, phone, depto, depto_status: status, exento_mantenimiento: exento });
     r.name=name; r.email=email; r.phone=phone; r.depto=depto; r.status=status; r.exento_mantenimiento=exento;
@@ -332,16 +376,19 @@ async function saveEditResident() {
 }
 
 function openModalAddResident() {
-  ['newResName','newResEmail','newResPhone','newResDepto'].forEach(i=>{const el=document.getElementById(i);if(el)el.value='';});
+  ['newResName','newResEmail','newResPhone'].forEach(i=>{const el=document.getElementById(i);if(el)el.value='';});
+  fillDeptoSelect('newResDepto');
   openModal('modalAddResident');
 }
 async function saveNewResident() {
   const name   = document.getElementById('newResName').value.trim();
   const email  = document.getElementById('newResEmail').value.trim();
   const phone  = document.getElementById('newResPhone').value.trim();
-  const depto  = document.getElementById('newResDepto').value.trim().toUpperCase().replace(/\s+/g,'');
+  const depto  = document.getElementById('newResDepto').value;
   const status = document.getElementById('newResStatus').value;
   if (!name||!depto) { showToast('Nombre y departamento son requeridos','error'); return; }
+  const occupant = deptoOccupant(depto);
+  if (occupant) { showToast(`Departamento usado por ${occupant.name}`,'error'); return; }
   try {
     const sb = window.SUPABASE;
     if (sb && sb.config().hasKey) {

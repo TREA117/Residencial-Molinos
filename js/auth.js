@@ -194,7 +194,9 @@ async function doRegister() {
   const name  = document.getElementById('regName').value.trim();
   const email = document.getElementById('regEmail').value.trim().toLowerCase();
   const phone = document.getElementById('regPhone').value.trim();
-  const depto = document.getElementById('regDepto').value.trim().toUpperCase().replace(/\s+/g, '');
+  const torre = document.getElementById('regTorre').value;
+  const letra = document.getElementById('regLetra').value;
+  const depto = torre && letra ? torre + letra : '';
   const pass        = document.getElementById('regPass').value;
   const passConfirm = document.getElementById('regPassConfirm').value;
 
@@ -223,6 +225,14 @@ async function doRegister() {
   try {
     const existing = await fetchProfileByEmail(email);
 
+    // Se valida antes de signUp() para no dejar una cuenta de acceso sin perfil.
+    if (!existing) {
+      if (!depto) { showAlert('alertAuth', 'Selecciona tu torre y departamento', 'error'); return; }
+      const { data: libre, error: deptoError } = await client.rpc('fn_depto_disponible', { p_depto: depto });
+      if (deptoError) throw deptoError;
+      if (!libre) { showAlert('alertAuth', 'Departamento usado, contactar a administración para su registro.', 'error'); return; }
+    }
+
     const { data, error } = await client.auth.signUp({ email, password: pass });
     if (error) throw error;
 
@@ -236,8 +246,6 @@ async function doRegister() {
       switchAuth('login');
       return;
     }
-
-    if (!depto) { showAlert('alertAuth', 'El número de departamento es requerido', 'error'); return; }
 
     // signUp() no otorga sesión hasta confirmar el correo (la app confirma
     // manualmente vía admin, nunca por link), así que un INSERT directo a
