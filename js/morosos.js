@@ -126,23 +126,27 @@ function renderCuotaAdmin(c) {
         <div class="field"><label for="cuotaMonto">Monto por departamento ($)</label><input type="number" id="cuotaMonto" min="1" step="0.01"></div>
         <div class="field"><label for="cuotaDesde">Contar pagos desde</label><input type="date" id="cuotaDesde" value="${new Date().toISOString().split('T')[0]}"></div>
       </div>
-      <div class="field-hint" style="margin-bottom:12px">Se cuentan los pagos aprobados de tipo "Cuota extraordinaria" con fecha de pago desde ese día. Al activarla, todos los residentes verán qué departamentos ya aportaron.</div>
+      <div class="field-hint" style="margin-bottom:12px">Se cuentan los pagos aprobados de tipo "Cuota extraordinaria" con fecha de pago desde ese día. Al activarla, todos los residentes verán qué departamentos deben y cuánto.</div>
       <button class="btn btn-gold btn-sm" onclick="activateCuota()">Activar cuota</button>`;
     return;
   }
-  const deptos = c.deptos.slice().sort((a, b) => a.depto.localeCompare(b.depto, 'es', { numeric: true }));
-  const done = deptos.filter(d => d.completo).length;
   area.innerHTML = `
     <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px">
       <div><strong>${escH(c.nombre)}</strong> — ${fmt(c.monto)} por departamento<br>
-        <span style="font-size:12px;color:var(--c-text-3)">Pagos desde ${fmtDate(c.desde)} · ${done} completos · ${deptos.length - done} con abono · Recaudado ${fmt(deptos.reduce((s, d) => s + Number(d.aportado || 0), 0))}</span></div>
+        <span style="font-size:12px;color:var(--c-text-3)">Pagos desde ${fmtDate(c.desde)} · ${c.completos} ya completaron · Recaudado ${fmt(c.recaudado)}</span></div>
       <button class="btn btn-danger btn-sm" onclick="deleteCuota(${Number(c.id)})">Borrar cuota</button>
     </div>
-    <div class="tbl-wrap"><table>
-      <thead><tr><th tabindex="0">Depto</th><th tabindex="0">Aportado</th><th tabindex="0">Falta</th><th tabindex="0">Estado</th></tr></thead>
-      <tbody>${deptos.map(d => `<tr><td><strong>${escH(d.depto)}</strong></td><td>${fmt(d.aportado)}</td><td>${fmt(Math.max(0, c.monto - d.aportado))}</td>
-        <td><span class="badge ${d.completo ? 'badge-approved' : 'badge-pending'}">${d.completo ? 'Completo' : 'Abono'}</span></td></tr>`).join('')
-        || '<tr><td colspan="4" style="text-align:center;color:var(--mist);padding:1.5rem">Aún no hay aportes</td></tr>'}</tbody>
+    ${cuotaDebtorsHTML(c)}`;
+}
+
+/* Solo los deptos que deben: sin aporte o con abono parcial. */
+function cuotaDebtorsHTML(c) {
+  return `<div style="margin-bottom:8px"><strong>${c.deptos.length}</strong> departamentos deben — Total por cobrar <strong>${fmt(c.deptos.reduce((s, d) => s + Number(d.falta), 0))}</strong></div>
+    <div class="tbl-wrap" style="max-height:420px;overflow:auto"><table>
+      <thead><tr><th tabindex="0">Depto</th><th tabindex="0">Debe</th><th tabindex="0">Estado</th></tr></thead>
+      <tbody>${c.deptos.map(d => `<tr><td><strong>${escH(d.depto)}</strong></td><td>${fmt(d.falta)}</td>
+        <td><span class="badge ${d.abono ? 'badge-pending' : 'badge-rejected'}">${d.abono ? 'Abonó una parte' : 'Sin aporte'}</span></td></tr>`).join('')
+        || '<tr><td colspan="3" style="text-align:center;color:var(--mist);padding:1.5rem">Todos los departamentos ya aportaron ✓</td></tr>'}</tbody>
     </table></div>`;
 }
 
@@ -175,8 +179,7 @@ async function renderCuotaMissing() {
   if (error) { console.warn('No se pudo cargar la cuota', error); return; }
   const c = (data || [])[0];
   if (!c) { area.innerHTML = ''; return; }
-  const paid = new Set(c.deptos.map(d => d.depto));
-  const missing = allDeptos().filter(d => !paid.has(d));
+  const missing = c.deptos.filter(d => !d.abono).map(d => d.depto);
   area.innerHTML = `<div class="card" style="margin-bottom:1.5rem">
     <div class="card-head"><span class="card-title">Sin aporte a la cuota: ${escH(c.nombre)} <span class="badge badge-rejected">${missing.length}</span></span>
       <button class="btn btn-secondary btn-sm" onclick="goTo('morosos')">Ver cuota</button></div>
@@ -195,16 +198,11 @@ async function renderResidentBoard() {
   BOARD_MOROSOS = (mor.data || []).slice().sort(byDepto);
   const prevType = document.getElementById('boardMorosoType')?.value || '';
   const c = (cuota.data || [])[0];
-  const chips = list => list.map(d => `<span class="badge ${d.completo ? 'badge-approved' : 'badge-pending'}" style="margin:0 6px 6px 0">${escH(d.depto)}</span>`).join('');
   let html = '';
   if (c) {
-    const full = c.deptos.filter(d => d.completo).sort(byDepto), part = c.deptos.filter(d => !d.completo).sort(byDepto);
     html += `<div class="card" style="margin-top:1.5rem">
-      <div class="card-head"><span class="card-title">Cuota extraordinaria: ${escH(c.nombre)}</span><span>${fmt(c.monto)}</span></div>
-      <div class="card-body">
-        <div style="font-size:12px;margin-bottom:6px">Ya aportaron (${full.length})</div><div>${chips(full) || '—'}</div>
-        ${part.length ? `<div style="font-size:12px;margin:10px 0 6px">Con abono parcial (${part.length})</div><div>${chips(part)}</div>` : ''}
-      </div></div>`;
+      <div class="card-head"><span class="card-title">Cuota extraordinaria: ${escH(c.nombre)}</span><span>${fmt(c.monto)} por departamento</span></div>
+      <div class="card-body">${cuotaDebtorsHTML(c)}</div></div>`;
   }
   if (BOARD_MOROSOS.length) html += `<div class="card" style="margin-top:1.5rem">
       <div class="card-head"><span class="card-title">Departamentos con adeudo — Total <span id="boardMorosoTotal"></span></span>
